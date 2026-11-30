@@ -16,6 +16,7 @@
 #include <iostream>
 #include <string>
 
+#include "mem_policy.h"
 #include "mki/utils/assert/assert.h"
 #include "mki/utils/file_system/file_system.h"
 #include "mki/utils/log/log.h"
@@ -87,8 +88,20 @@ int RtBackend::StreamGetId(MkiRtStream stream, int32_t* streamId)
 
 int RtBackend::MemMallocDevice(void** devPtr, uint64_t size, MkiRtMemType memType)
 {
-    MKI_LOG(INFO) << "aclrtMalloc start, size:" << size << ", memType:" << memType;
-    CHECK_STATUS_WITH_DESC_RETURN(aclrtMalloc(devPtr, size, static_cast<aclrtMemMallocPolicy>(memType)), "aclrtMalloc");
+    if (devPtr == nullptr)
+    {
+        MKI_LOG(ERROR) << "aclrtMalloc devPtr is nullptr, memType:" << memType;
+        return MKIRT_ERROR_PARA_CHECK_FAIL;
+    }
+    aclrtMemMallocPolicy policy = ACL_MEM_MALLOC_HUGE_FIRST;
+    int ret = MkiRtMemTypeToAclPolicy(memType, &policy);
+    if (ret != MKIRT_SUCCESS)
+    {
+        return ret;
+    }
+    MKI_LOG(INFO) << "aclrtMalloc start, size:" << size << ", memType:" << memType
+                  << ", policy:" << static_cast<uint32_t>(policy);
+    CHECK_STATUS_WITH_DESC_RETURN(aclrtMalloc(devPtr, size, policy), "aclrtMalloc");
 }
 
 int RtBackend::MemFreeDevice(void* devPtr) { CHECK_STATUS_RETURN(aclrtFree(devPtr)); }
