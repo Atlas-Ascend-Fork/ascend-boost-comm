@@ -430,8 +430,8 @@ if __name__ == '__main__':
     if not check_kernel_name(input_args.kernel):
         sys.exit(1)
     output_dir = os.path.dirname(input_args.dst)
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
     res = compile_ascendc_operation(input_args)
     if res != 0:
         logging.error("compile ascend C failed!")
