@@ -5,7 +5,7 @@
 两个输入张量的对应元素相加，得到一个输出张量：`z[i] = x[i] + y[i]`。
 本教程测试使用相同形状的FP16一维张量。`OpParam::Addcustom` 不包含维度参数，
 测试中的算子参数应为空字典 `{}`。
-![AddcustomOperation](images/addcustom_operation.png)
+![AddcustomOperation](zh/images/addcustom_operation.png)
 ### 新增文件
 - 在`example/ops`下新增`addcustom`目录，该目录下主要存放算子实现部分的代码，文件具体内容见后文，目录结构如下：
     ```

@@ -1,5 +1,5 @@
 ## 了解行为准则
-Ascend Boost Comm属于CANN开放项目，在参与贡献前，请了解[CANN开放项目行为准则](contributors/code_of_conduct.md)，后续您在Ascend Boost Comm项目的活动（包括但不限于发表评论、提交Issue、发表wiki等）都请遵循此行为准则。
+Ascend Boost Comm属于CANN开放项目，在参与贡献前，请了解[CANN开放项目行为准则](zh/contributors/code_of_conduct.md)，后续您在Ascend Boost Comm项目的活动（包括但不限于发表评论、提交Issue、发表wiki等）都请遵循此行为准则。
 
 ## 签署CLA
 
@@ -21,8 +21,8 @@ Ascend Boost Comm属于CANN开放项目，在参与贡献前，请了解[CANN开
 
 > 📝 **提示**
 >
-> - 关于Gitcode工作流的详细操作可参见[Gitcode工作流说明](contributors/gitcode_workflow.md)。
-> - 当您在提交PR过程中遇到问题，常见问题的解决方法可参见[FAQs](contributors/infra_faqs.md)。
+> - 关于Gitcode工作流的详细操作可参见[Gitcode工作流说明](zh/contributors/gitcode_workflow.md)。
+> - 当您在提交PR过程中遇到问题，常见问题的解决方法可参见[FAQs](zh/contributors/infra_faqs.md)。
 
 ### 贡献分类
 
@@ -56,7 +56,7 @@ Ascend Boost Comm属于CANN开放项目，在参与贡献前，请了解[CANN开
 
   如果您准备向社区上报Bug或者提交需求，或者为社区贡献自己的意见或建议，请提交Issue。
 
-  提交Issue请参考 [Issue 提交指南](contributors/issue_submit.md)。
+  提交Issue请参考 [Issue 提交指南](zh/contributors/issue_submit.md)。
 
 - 参与Issue讨论
 

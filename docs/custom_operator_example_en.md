@@ -8,7 +8,7 @@ Add corresponding elements of two input tensors to produce one output tensor:
 `z[i] = x[i] + y[i]`. The test in this tutorial uses one-dimensional FP16 tensors
 with the same shape. `OpParam::Addcustom` has no dimension parameter, so the
 operator parameters in the test should be an empty dictionary `{}`.
-![AddcustomOperation](images/addcustom_operation.png)
+![AddcustomOperation](en/images/addcustom_operation.png)
 ### New Files
 
 - Create the `addcustom` directory under `example/ops`. This directory primarily stores the operator implementation code. See the following sections for the specific file contents. The directory structure is as follows:

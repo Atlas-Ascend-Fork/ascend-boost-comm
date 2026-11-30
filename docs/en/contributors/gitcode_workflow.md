@@ -114,7 +114,7 @@ git checkout -b myfeature
 
 ### Completing Local Build and Validation
 
-For details about local build and verification, see [Usage Instructions](../../README_en.md#usage-instructions).
+For details about local build and verification, see [Usage Instructions](../../../README_en.md#usage-instructions).
 
 
 
