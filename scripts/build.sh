@@ -345,7 +345,7 @@ function fn_main()
     else
         cfg_flag=0
         for item in ${BUILD_CONFIGURE_LIST[*]};do
-            if [[ "$1" =~ "$item" ]];then
+            if [[ "$1" =~ ^(${item})$ ]];then
                 cfg_flag=1
                 break 1
             fi
@@ -366,12 +366,13 @@ function fn_main()
             arg2=${arg2#*=}
             if [ -z "$arg2" ];then
                 echo "the output directory is not set. This should be set like --output=<outputDir>"
+                exit 1
             else
-                cd $CURRENT_DIR
+                cd "$CURRENT_DIR"
                 if [ ! -d "$arg2" ];then
-                    mkdir -p $arg2
+                    mkdir -p "$arg2"
                 fi
-                export OUTPUT_DIR=$(cd $arg2; pwd)
+                export OUTPUT_DIR=$(cd "$arg2"; pwd)
             fi
             ;;
         "--use_cxx11_abi=1")
@@ -404,6 +405,10 @@ function fn_main()
         "--ascendc_dump")
             USE_ASCENDC_DUMP=ON
             COMPILE_OPTIONS="${COMPILE_OPTIONS} -DUSE_ASCENDC_DUMP=ON"
+            ;;
+        *)
+            echo "Error: unknown option '$arg2'"
+            exit 1
             ;;
         esac
         shift
