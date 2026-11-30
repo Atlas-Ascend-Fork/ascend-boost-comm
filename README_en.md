@@ -216,7 +216,7 @@ Two typical application scenarios:
 
      > If nnal is installed in the default path `/usr/local/Ascend/nnal/...`, this variable is **not required**; the acceleration library build script selects `cxx_abi_0` / `cxx_abi_1` automatically based on the detected ABI.
 
-  4. If the acceleration library was previously built with the other ABI, clean the cache before rebuilding after switching ABI (`bash scripts/build.sh --clean-first`). Otherwise the stale CMake cache and the copied `libtbe_adapter.so` cause ABI mismatch or link errors.
+  4. If the acceleration library was previously built with the other ABI, clean the cache before rebuilding after switching ABI (`bash scripts/build.sh clean`). Otherwise the stale CMake cache and the copied `libtbe_adapter.so` cause ABI mismatch or link errors.
 
   > Tip: If the conditions above are not met, the acceleration library build reports `libtbe_adapter.so does not exist, please set correct ATB_BUILD_DEPENDENCY_PATH` and later fails while linking `asdops.so` (`gmake Error 2`). In that case, re-check the prerequisites one by one.
 

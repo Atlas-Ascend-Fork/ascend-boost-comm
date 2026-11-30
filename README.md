@@ -216,7 +216,7 @@ bash scripts/build.sh example --no_werror
 
      > nnal安装在默认路径`/usr/local/Ascend/nnal/...`时**无需设置**该变量，加速库编译脚本会按检测到的ABI自动选择`cxx_abi_0` / `cxx_abi_1`。
 
-  4. 若此前用另一种ABI编译过加速库，切换ABI后需先清理缓存再重编（`bash scripts/build.sh --clean-first`），否则残留的CMake缓存与已拷贝的`libtbe_adapter.so`会导致ABI不匹配或链接错误。
+  4. 若此前用另一种ABI编译过加速库，切换ABI后需先清理缓存再重编（`bash scripts/build.sh clean`），否则残留的CMake缓存与已拷贝的`libtbe_adapter.so`会导致ABI不匹配或链接错误。
 
   > 提示：若未满足上述条件，加速库编译会报`libtbe_adapter.so does not exist, please set correct ATB_BUILD_DEPENDENCY_PATH`，并在后续链接`asdops.so`时失败（`gmake Error 2`），此时请回到前置条件逐项核对。
 
