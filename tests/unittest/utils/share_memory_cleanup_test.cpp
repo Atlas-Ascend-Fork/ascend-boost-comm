@@ -78,7 +78,7 @@ TEST(ShareMemoryCleanupTest, SuccessfulConstructionStillReleasesSemaphore)
                 initialized = memory.GetShm() != nullptr;
             }
             errno = 0;
-            sem_t *semaphore = sem_open(name.c_str(), 0);
+            sem_t* semaphore = sem_open(name.c_str(), 0);
             const bool removed = semaphore == SEM_FAILED && errno == ENOENT;
             if (semaphore != SEM_FAILED)
             {
@@ -86,6 +86,30 @@ TEST(ShareMemoryCleanupTest, SuccessfulConstructionStillReleasesSemaphore)
                 sem_unlink(name.c_str());
             }
             _exit(initialized && removed ? 0 : 1);
+        },
+        testing::ExitedWithCode(0), "");
+}
+
+TEST(ShareMemoryCleanupTest, ShmCreationFailureCleansUpSemaphoreWithoutDetach)
+{
+    EXPECT_EXIT(
+        {
+            if (unsetenv("ATB_SHARE_MEMORY_NAME_SUFFIX") != 0) _exit(2);
+            const std::string name = "/mki_shm_fail_" + std::to_string(getpid());
+            bool shmIsNull = false;
+            {
+                ShareMemory memory(name, 0);
+                shmIsNull = memory.GetShm() == nullptr;
+            }
+            errno = 0;
+            sem_t* semaphore = sem_open(name.c_str(), 0);
+            const bool removed = semaphore == SEM_FAILED && errno == ENOENT;
+            if (semaphore != SEM_FAILED)
+            {
+                sem_close(semaphore);
+                sem_unlink(name.c_str());
+            }
+            _exit(shmIsNull && removed ? 0 : 1);
         },
         testing::ExitedWithCode(0), "");
 }
