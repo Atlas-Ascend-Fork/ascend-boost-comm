@@ -17,6 +17,7 @@
 
 #include "mki/launch_param.h"
 #include "mki/run_info.h"
+#include "mki/types.h"
 
 namespace
 {
@@ -32,6 +33,8 @@ class WorkspaceKernel : public Mki::BishengIRKernelBase
     }
 
     bool CanSupport(const Mki::LaunchParam &) const override { return true; }
+
+    void TruncateKernelArgsIndex(size_t size) { kernelInfo_.GetKernelArgsIndex().resize(size); }
 
    protected:
     Mki::Status InitImpl(const Mki::LaunchParam &) override
@@ -263,4 +266,21 @@ TEST_F(BishengIRKernelBaseTest, EmptyScratchListReturnsOk)
     Mki::Status status = Pack(kernel, launchParam, runInfo);
     EXPECT_TRUE(status.Ok()) << status.ToString();
     EXPECT_EQ(kernel.GetKernelInfo().GetScratchSizes().size(), 0u);
+}
+
+TEST_F(BishengIRKernelBaseTest, UpdateTilingArgsRejectsIndexPastEnd)
+{
+    WorkspaceKernel kernel({});
+    Mki::LaunchParam launchParam = MakeLaunchParam();
+    ASSERT_TRUE(kernel.Init(launchParam).Ok());
+
+    const Mki::KernelInfo &info = kernel.GetKernelInfo();
+    uint64_t tilingIndex = FirstWorkspaceSlot(launchParam, info) + info.GetScratchSizes().size();
+    ASSERT_LT(tilingIndex, info.GetKernelArgsIndex().size());
+    kernel.TruncateKernelArgsIndex(static_cast<size_t>(tilingIndex));
+
+    Mki::RunInfo runInfo;
+    Mki::Status status = kernel.BuildArgs(launchParam, runInfo, nullptr);
+    EXPECT_FALSE(status.Ok());
+    EXPECT_EQ(status.Code(), Mki::ErrorType::ERROR_INVALID_VALUE);
 }

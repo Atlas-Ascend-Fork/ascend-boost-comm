@@ -176,6 +176,9 @@ class BishengIRParamBuilder
                             const KernelInfo &kernelInfo, const MiniVector<uint64_t> &kernelArgsIndex) const
     {
         auto tilingIndex = RecordIndex(launchParam, kernelInfo, kernelInfo.GetScratchSizes().size());
+        MKI_CHECK(tilingIndex < kernelArgsIndex.size(),
+                  "tiling index " << tilingIndex << " exceeds kernelArgsIndex size " << kernelArgsIndex.size(),
+                  return Status::FailStatus(ERROR_INVALID_VALUE));
         auto idxArgs = kernelArgsIndex[tilingIndex];
 
         auto tilingByteSize = kernelInfo.GetTilingSize();
