@@ -8,19 +8,25 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "mki/base/aicpu_kernel_base.h"
+
 #include <securec.h>
+
 #include "mki/utils/assert/assert.h"
 #include "mki/utils/checktensor/check_tensor.h"
 #include "mki/utils/file_system/file_system.h"
 #include "mki/utils/log/log.h"
-#include "mki/utils/rt/rt.h"
 #include "mki/utils/math/tensor_utils.h"
+#include "mki/utils/rt/rt.h"
 
-namespace Mki {
-class AicpuKernelParamBuilder {
-public:
+namespace Mki
+{
+class AicpuKernelParamBuilder
+{
+   public:
     AicpuKernelParamBuilder(const std::string &soName, const std::string &deviceKernelName)
-        : soName_(soName), deviceKernelName_(deviceKernelName) {}
+        : soName_(soName), deviceKernelName_(deviceKernelName)
+    {
+    }
 
     Status Init(const LaunchParam &launchParam, uint64_t argsNum, const KernelInfo &kernelInfo)
     {
@@ -58,26 +64,27 @@ public:
         return status;
     }
 
-    const MkiRtAicpuKernelParam &GetKernelParam() const
-    {
-        return kernelParam_;
-    }
+    const MkiRtAicpuKernelParam &GetKernelParam() const { return kernelParam_; }
 
-private:
+   private:
     Status UpdateInOutArgs(void **args, uint64_t argsNum, const LaunchParam &launchParam) const
     {
         size_t inputNum = launchParam.GetInTensorCount();
         uint64_t idx = 0;
-        for (size_t i = 0; i < inputNum && idx < argsNum; idx++) {
-            if (args[idx] != nullptr) {
+        for (size_t i = 0; i < inputNum && idx < argsNum; idx++)
+        {
+            if (args[idx] != nullptr)
+            {
                 continue;
             }
             MKI_LOG(DEBUG) << "args info: input tensor " << idx;
             args[idx] = launchParam.GetInTensor(i++).data;
         }
         size_t outputNum = launchParam.GetOutTensorCount();
-        for (size_t i = 0; i < outputNum && idx < argsNum; idx++) {
-            if (args[idx] != nullptr) {
+        for (size_t i = 0; i < outputNum && idx < argsNum; idx++)
+        {
+            if (args[idx] != nullptr)
+            {
                 continue;
             }
             MKI_LOG(DEBUG) << "args info: output tensor " << idx;
@@ -86,7 +93,7 @@ private:
         return Status::OkStatus();
     }
 
-private:
+   private:
     const std::string soName_;
     const std::string deviceKernelName_;
     RtAicpuArgsExT argsEx_;
@@ -94,13 +101,14 @@ private:
 };
 
 AicpuKernelBase::AicpuKernelBase(const std::string &opName, const char *deviceKernelName)
-    : kernelName_(opName), deviceKernelName_(deviceKernelName)
+    : kernelName_(opName), deviceKernelName_(deviceKernelName == nullptr ? "" : deviceKernelName)
 {
-    if (deviceKernelName == nullptr) {
+    if (deviceKernelName == nullptr)
+    {
         MKI_LOG(ERROR) << "AicpuKernelBase get null deviceKernelName!";
     }
     MKI_LOG(INFO) << "Create AicpuKernel " << kernelName_ << ", deviceKernelName: " << deviceKernelName_
-                   << ", coreType (const): " << kernelType_;
+                  << ", coreType (const): " << kernelType_;
 }
 
 AicpuKernelBase::~AicpuKernelBase() {}
@@ -117,10 +125,7 @@ void AicpuKernelBase::SetLaunchWithTiling(bool flag) { kernelInfo_.SetLaunchWith
 
 void AicpuKernelBase::SetTilingHostAddr(uint8_t *addr, uint64_t len) { kernelInfo_.SetTilingHostAddr(addr, len); }
 
-void AicpuKernelBase::Reset()
-{
-    kernelInfo_.Reset();
-}
+void AicpuKernelBase::Reset() { kernelInfo_.Reset(); }
 
 Status AicpuKernelBase::Init(const LaunchParam &launchParam)
 {
@@ -205,8 +210,9 @@ bool AicpuKernelBase::CanSupport(const LaunchParam &launchParam) const
 
 Status AicpuKernelBase::Copy(const Kernel &other)
 {
-    auto const* kernelbase = dynamic_cast<const AicpuKernelBase*>(&other);
-    MKI_CHECK(kernelbase != nullptr, "failed to convert kernel type", return Status::FailStatus(ERROR_KERNEL_NOT_EXIST));
+    auto const *kernelbase = dynamic_cast<const AicpuKernelBase *>(&other);
+    MKI_CHECK(kernelbase != nullptr, "failed to convert kernel type",
+              return Status::FailStatus(ERROR_KERNEL_NOT_EXIST));
     kernelName_ = kernelbase->kernelName_;
     launchBufferSize_ = kernelbase->launchBufferSize_;
     creator_ = kernelbase->creator_;
@@ -242,4 +248,4 @@ void SetAicpuKernelSelfCreator(AicpuKernelBase &kernel, AicpuKernelBase::AicpuKe
     MKI_CHECK(func != nullptr, "creator function is nullptr", return);
     kernel.creator_ = func;
 }
-} // namespace Mki
+}  // namespace Mki
