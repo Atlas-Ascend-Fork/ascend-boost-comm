@@ -95,8 +95,7 @@ def compile_aicpu_kernels(args, output_root):
     link_cmd = ""
 
     intermediate_dir = os.path.join(output_root, "aicpu_kernels")
-    if not os.path.exists(intermediate_dir):
-        os.makedirs(intermediate_dir)
+    os.makedirs(intermediate_dir, exist_ok=True)
 
     target_so = os.path.basename(args.dst)
 
