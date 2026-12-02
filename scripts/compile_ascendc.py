@@ -251,6 +251,86 @@ def get_catlass_arch(soc):
     return catlass_arch_map.get(soc)
 
 
+def _query_gxx_include_dirs():
+    """Query the system g++ include directories for the C++ standard library.
+
+    ccec (BiSheng clang) detects a GCC installation on its own and resolves
+    standard headers such as <cstdint> only when that installation has a
+    matching libstdc++ include directory. When the GCC version selected by
+    ccec differs from the one the system uses (for example only
+    libstdc++-11-dev is installed, while ccec selects the gcc-12 installation),
+    compilation fails with 'cstdint' file not found. Use the include paths
+    reported by the system g++ instead of depending on a specific distribution
+    and GCC version combination.
+    """
+    for compiler in ("g++", "c++"):
+        try:
+            result = subprocess.run(  # nosec B603 B607
+                [compiler, "-xc++", "-E", "-v", os.devnull],
+                check=False,
+                shell=False,
+                capture_output=True,
+                text=True,
+            )
+        except OSError:
+            continue
+        if result.returncode != 0:
+            continue
+        dirs = []
+        in_list = False
+        for line in result.stderr.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#include <...> search starts here"):
+                in_list = True
+                continue
+            if stripped.startswith("End of search list"):
+                break
+            if in_list and stripped.startswith("/"):
+                dirs.append(stripped)
+        if dirs:
+            return dirs
+    return []
+
+
+def _needs_cxx_std_include(ccec, code_root):
+    """Probe whether ccec can resolve <cstdint> on its own.
+
+    Compile a minimal translation unit, and inject the system C++ header
+    directories only when that probe fails. Environments where ccec already
+    finds libstdc++ are left unchanged, which avoids duplicate headers and
+    mixed standard-library versions. The probe directory is isolated by
+    process id so parallel make -j compilations do not overwrite each other.
+    """
+    probe_dir = os.path.join(code_root, "build", "cxx_probe", str(os.getpid()))
+    probe_src = os.path.join(probe_dir, "cstdint_probe.cpp")
+    probe_obj = os.path.join(probe_dir, "cstdint_probe.o")
+    try:
+        os.makedirs(probe_dir, exist_ok=True)
+        with open(probe_src, "w", encoding="utf-8") as f:
+            f.write("#include <cstdint>\nint probe_cstdint() { return 0; }\n")
+        result = subprocess.run(  # nosec B603
+            [ccec, "-c", probe_src, "-o", probe_obj, "-std=c++17"],
+            check=False,
+            shell=False,
+            capture_output=True,
+        )
+    except OSError as e:
+        logging.debug("cstdint probe skipped: %s", e)
+        return []
+    if result.returncode == 0:
+        return []
+    logging.warning(
+        "ccec cannot resolve the C++ standard header <cstdint> "
+        "(the GCC installation selected by ccec has no libstdc++ headers)"
+    )
+    dirs = _query_gxx_include_dirs()
+    if dirs:
+        logging.warning("injected system C++ header search paths: %s", " ".join(dirs))
+    else:
+        logging.error("failed to obtain system C++ header search paths; set CPLUS_INCLUDE_PATH and retry")
+    return dirs
+
+
 def get_common_options(args):
     tikcpp_path = os.path.join(args.code_root, "3rdparty", "compiler", "tikcpp")
     options = ['-x', 'cce']
@@ -262,6 +342,8 @@ def get_common_options(args):
     if args.include_directories:
         for include_dir in args.include_directories:
             options.append("-I" + include_dir)
+    for std_include in args.cxx_std_includes:
+        options.append("-isystem" + std_include)
     catlass_arch = get_catlass_arch(args.soc)
     if catlass_arch is not None:
         options.append(f"-DCATLASS_ARCH={catlass_arch}")
@@ -391,6 +473,8 @@ def _compile_one_tiling_key(args, key, arch, options, mssanitizer_path):
 def compile_ascendc_operation(args):
     dsts = []
     kernels = []
+    ccec = os.path.join(args.code_root, '3rdparty', 'compiler', 'ccec_compiler', 'bin', 'ccec')
+    args.cxx_std_includes = _needs_cxx_std_include(ccec, args.code_root)
     options = get_common_options(args)
     arch = get_arch(args.soc, args.channel)
     ascend_home_path = os.getenv("ASCEND_HOME_PATH", "ASCEND_HOME_PATH does not exist.")
