@@ -118,8 +118,8 @@ def compile_aicpu_kernels(args, output_root):
 if __name__ == '__main__':
     input_args = parse_args()
     output_dir = os.path.dirname(input_args.dst)
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
     res = compile_aicpu_kernels(input_args, output_dir)
     if res != 0:
         logging.error("compile aicpu kernels failed!")
