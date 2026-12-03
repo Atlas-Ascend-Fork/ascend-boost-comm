@@ -403,7 +403,10 @@ Ascend Boost Comm仓的构建脚本文件为`scripts/build.sh`，初次执行算
 ```shell
 bash scripts/build.sh testframework
 ```
-随后编译example中的算子：
+
+如果此前编译过示例，本次又新增或重命名了算子或 kernel，请先将已有的 `configs/op_list.yaml` 移到备份位置。示例构建只在该文件不存在时扫描源码并生成清单。若手动调整过清单，可对照备份将所需设置应用到新清单后再编译。
+
+随后编译 `example` 中的算子：
 ```shell
 bash scripts/build.sh example
 ```

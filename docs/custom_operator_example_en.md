@@ -412,7 +412,10 @@ The build script for the Ascend Boost Comm repository is `scripts/build.sh`. Bef
 ```shell
 bash scripts/build.sh testframework
 ```
-Then build the operators in the example directory:
+
+If you have built the examples before and have since added or renamed an operator or kernel, move the existing `configs/op_list.yaml` to a backup location first. The example build scans the sources to generate the list only when the file is absent. If you customized the list, use the backup to reapply the needed settings to the regenerated list before rebuilding.
+
+Then build the operators in the `example` directory:
 ```shell
 bash scripts/build.sh example
 ```
