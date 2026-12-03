@@ -32,6 +32,22 @@ BUILD_OPTION_LIST="testframework release example dev debug unittest clean help"
 BUILD_CONFIGURE_LIST=("--output=.*" "--use_cxx11_abi=0" "--use_cxx11_abi=1"
                       "--verbose" "--no_werror" "--coverage" "--namespace=.*" "--msdebug" "--ascendc_dump")
 
+# Create a directory writable only by the current user.
+# chmod applies to the leaf only, never recursively, so an existing CANN tree is left untouched.
+function fn_mkdir_mode()
+{
+    local dir="$1"
+    local mode="$2"
+    local force="${3:-0}"
+    if [ ! -d "$dir" ]; then
+        mkdir -p "$dir"
+        force=1
+    fi
+    if [ "$force" -eq 1 ]; then
+        chmod "$mode" "$dir" 2>/dev/null || echo "Warning: failed to chmod $mode $dir, keep existing mode"
+    fi
+}
+
 # install cann
 function fn_install_cann_and_kernel()
 {
@@ -46,7 +62,8 @@ function fn_install_cann_and_kernel()
         export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/lib64:${LD_LIBRARY_PATH}
         return 0
     fi
-    mkdir -p ${cann_install_path}
+    umask 022
+    fn_mkdir_mode "${cann_install_path}" 755
 
     cd $CANN_DIR
     chmod +x *.run
@@ -57,7 +74,6 @@ function fn_install_cann_and_kernel()
         if ls ${TOOLKIT_PKG_LIST[i]} &> /dev/null; then
             echo "Start to install: ${TOOLKIT_PKG_LIST[i]}"
             ./${TOOLKIT_PKG_LIST[i]} --full --quiet --nox11 --install-path=${cann_install_path}
-            chmod -R 777 ${cann_install_path}
         else
             echo "File ${TOOLKIT_PKG_LIST[i]} does not exist!"
         fi
@@ -72,7 +88,6 @@ function fn_install_cann_and_kernel()
             echo "Start to install: ${OPS_PKG_LIST[i]}"
             set +e
             ./${OPS_PKG_LIST[i]} --full --quiet --nox11 --install-path=${cann_install_path}
-            chmod -R 777 ${cann_install_path}
             set -e
         else
             echo "File ${OPS_PKG_LIST[i]} does not exist!"
@@ -86,22 +101,19 @@ function fn_install_cann_and_kernel()
     set -e
 
     ln -s ${cann_install_path}/cann ${cann_install_path}/latest
-    chmod -R 777 ${cann_install_path}
-    mkdir -p ${cann_install_path}/latest/opp/built-in/op_impl/ai_core/tbe/kernel/
-    chmod -R 777 ${cann_install_path}
+    fn_mkdir_mode "${cann_install_path}/latest/opp/built-in/op_impl/ai_core/tbe/kernel" 755
 
     SOC_ARCH_LIST=(310p 910 310b)
     for ((i = 0; i < ${#SOC_ARCH_LIST[@]}; i++)); do
         soc_arch=${SOC_ARCH_LIST[i]}
         SUB_OPS_PKG_LIST=(cann-${soc_arch}-ops-legacy_*.run cann-${soc_arch}-ops-math_*.run cann-${soc_arch}-ops-nn_*.run cann-${soc_arch}-ops-cv_*.run cann-${soc_arch}-ops-transformer_*.run)
         tmp_kernel_path=/home/slave1/Ascend/ascend${soc_arch}
-        mkdir -p ${tmp_kernel_path}
+        fn_mkdir_mode "${tmp_kernel_path}" 755
         for ((j = 0; j < ${#SUB_OPS_PKG_LIST[@]}; j++)); do
             if ls ${SUB_OPS_PKG_LIST[j]} &> /dev/null; then
                 echo "Start to install: ${SUB_OPS_PKG_LIST[j]}"
                 set +e
                 ./${SUB_OPS_PKG_LIST[j]} --full --quiet --nox11 --install-path=${tmp_kernel_path}
-                chmod -R 777 ${tmp_kernel_path}
                 set -e
             else
                 echo "File ${SUB_OPS_PKG_LIST[j]} does not exist!"
@@ -127,9 +139,8 @@ function fn_install_cann_and_kernel()
     set +e
     source ${cann_install_path}/latest/$(arch)-linux/bin/setenv.bash
     export ASCEND_HOME_PATH=${cann_install_path}/latest
-    chmod -R 777 ${ASCEND_HOME_PATH}
-    mkdir -p ${ASCEND_HOME_PATH}/include/experiment/msprof
-    mkdir -p ${ASCEND_HOME_PATH}/compiler/
+    fn_mkdir_mode "${ASCEND_HOME_PATH}/include/experiment/msprof" 755
+    fn_mkdir_mode "${ASCEND_HOME_PATH}/compiler" 755
     ln -s "${ASCEND_HOME_PATH}/$(arch)-linux/tikcpp/" "${ASCEND_HOME_PATH}/compiler/"
     ln -s "${ASCEND_HOME_PATH}/tools/ccec_compiler/" "${ASCEND_HOME_PATH}/compiler/"
     ln -s "${ASCEND_HOME_PATH}/$(arch)-linux/pkg_inc/runtime" "${ASCEND_HOME_PATH}/include/experiment/"
@@ -150,7 +161,7 @@ function fn_build_googletest()
     if [ -d "$GTEST_DIR" ]; then
         return $?
     fi
-    [[ ! -d "$THIRD_PARTY_DIR" ]] && mkdir -p $THIRD_PARTY_DIR
+    [[ ! -d "$THIRD_PARTY_DIR" ]] && fn_mkdir_mode "$THIRD_PARTY_DIR" 755
     cd $THIRD_PARTY_DIR
     wget --no-check-certificate https://gitcode.com/cann-src-third-party/googletest/releases/download/v1.14.0/googletest-1.14.0.tar.gz \
         -O googletest-1.14.0.tar.gz
@@ -166,10 +177,10 @@ function fn_build_nlohmann_json()
     fi
     cd $CACHE_DIR
     rm -rf nlohmann
-    mkdir nlohmann
+    fn_mkdir_mode "nlohmann" 755
     cd nlohmann
     git clone -b v3.11.3 --depth 1 https://gitcode.com/sound/nlohmann-json.git
-    mkdir -p $THIRD_PARTY_DIR/nlohmannJson
+    fn_mkdir_mode "$THIRD_PARTY_DIR/nlohmannJson" 755
     mv nlohmann-json/include $THIRD_PARTY_DIR/nlohmannJson
     cd $CACHE_DIR
     rm -rf nlohmann
@@ -182,7 +193,7 @@ function fn_build_dependency()
     TIKCPP_DIR=$THIRD_PARTY_DIR/compiler/tikcpp
 
     [[ -d "$THIRD_PARTY_DIR/compiler" ]] && rm -rf $THIRD_PARTY_DIR/compiler
-    mkdir -p $THIRD_PARTY_DIR/compiler
+    fn_mkdir_mode "$THIRD_PARTY_DIR/compiler" 755
     if [ -f "$ASCEND_HOME_PATH/compiler/ccec_compiler/bin/ccec" ]; then
         ln -s $ASCEND_HOME_PATH/compiler/ccec_compiler $CCEC_COMPILER_DIR
         ln -s $ASCEND_HOME_PATH/compiler/tikcpp $TIKCPP_DIR
@@ -250,7 +261,7 @@ function fn_config_json_copy()
     if [ -d "$CONFIG_JSON_DEST" ];then
         rm -rf $CONFIG_JSON_DEST
     fi
-    mkdir -p $CONFIG_JSON_DEST
+    fn_mkdir_mode "$CONFIG_JSON_DEST" 755
     cp $CONFIG_JSON_DIR/build_config.json $CONFIG_JSON_DEST/build_config.json
 }
 
@@ -261,7 +272,7 @@ function fn_cmake_configs_copy()
     if [ -d "$CMAKE_CONFIGS_OUT_DIR" ];then
         rm -rf $CMAKE_CONFIGS_OUT_DIR
     fi
-    mkdir -p $CMAKE_CONFIGS_OUT_DIR
+    fn_mkdir_mode "$CMAKE_CONFIGS_OUT_DIR" 755
     for cfg_name in $(ls $CMAKE_CONFIGS_DIR);do
         cp $CMAKE_CONFIGS_DIR/$cfg_name $CMAKE_CONFIGS_OUT_DIR/$cfg_name
     done
@@ -305,10 +316,12 @@ function fn_build()
 
     fn_warn_gcc_no_werror
 
+    # Workspace directories stay owner-writable. Group and other get read/execute only.
+    umask 022
     [ -n "$CACHE_DIR" ] && rm -rf $CACHE_DIR
-    [[ ! -d "$CACHE_DIR" ]] && mkdir $CACHE_DIR
-    [[ ! -d "$OUTPUT_DIR" ]] && mkdir -p $OUTPUT_DIR
-    [[ ! -d "$THIRD_PARTY_DIR" ]] && mkdir -p $THIRD_PARTY_DIR
+    fn_mkdir_mode "$CACHE_DIR" 755
+    fn_mkdir_mode "$OUTPUT_DIR" 755
+    fn_mkdir_mode "$THIRD_PARTY_DIR" 755
 
     fn_build_release_3rdparty
 
@@ -370,7 +383,7 @@ function fn_main()
             else
                 cd "$CURRENT_DIR"
                 if [ ! -d "$arg2" ];then
-                    mkdir -p "$arg2"
+                    fn_mkdir_mode "$arg2" 755
                 fi
                 export OUTPUT_DIR=$(cd "$arg2"; pwd)
             fi
