@@ -8,60 +8,61 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <securec.h>
+
 #include <memory>
 #include <mutex>
-#include "mki/utils/memset/clear_tensors.h"
+
 #include "mki/base/kernel_base.h"
-#include "mki_loader/op_register.h"
 #include "mki/utils/assert/assert.h"
 #include "mki/utils/log/log.h"
+#include "mki/utils/memset/clear_tensors.h"
 #include "mki/utils/platform/platform_info.h"
 #include "mki/utils/rt/rt.h"
+#include "mki_loader/op_register.h"
 
-namespace Mki {
+namespace Mki
+{
 static constexpr int32_t MEMSET_MAX_TENSOR_NUM = 8;
 static constexpr size_t BLOCK_BYTES = 32;
-static constexpr size_t BLOCK_BYTES_ONCE = 32 * 8; // handle 256bytes at once
+static constexpr size_t BLOCK_BYTES_ONCE = 32 * 8;  // handle 256bytes at once
 
-class MemsetKernel : public KernelBase {
-struct MemsetTilingData {
-    uint32_t size[MEMSET_MAX_TENSOR_NUM] = {0};
-    uint32_t sizeBlock[MEMSET_MAX_TENSOR_NUM] = {0};
-    uint32_t sizeLoop[MEMSET_MAX_TENSOR_NUM] = {0};
-    uint32_t maxUb[MEMSET_MAX_TENSOR_NUM] = {0}; // align to block
-};
+class MemsetKernel : public KernelBase
+{
+    struct MemsetTilingData
+    {
+        uint32_t size[MEMSET_MAX_TENSOR_NUM] = {0};
+        uint32_t sizeBlock[MEMSET_MAX_TENSOR_NUM] = {0};
+        uint32_t sizeLoop[MEMSET_MAX_TENSOR_NUM] = {0};
+        uint32_t maxUb[MEMSET_MAX_TENSOR_NUM] = {0};  // align to block
+    };
 
-struct MemsetArgs {
-    void *tensors[MEMSET_MAX_TENSOR_NUM];
-    void *tiling;
-    MemsetTilingData tilingData;
-};
+    struct MemsetArgs
+    {
+        void *tensors[MEMSET_MAX_TENSOR_NUM];
+        void *tiling;
+        MemsetTilingData tilingData;
+    };
 
-public:
+   public:
     explicit MemsetKernel(const std::string &opName, const BinHandle *handle) noexcept : KernelBase(opName, handle)
     {
         launchBufferSize_ = sizeof(MemsetTilingData);
     }
 
-    bool CanSupport(const LaunchParam &launchParam) const override
-    {
-        return false;
-    }
+    bool CanSupport(const LaunchParam &launchParam) const override { return false; }
 
     Kernel *Clone() const override
     {
         auto kernel = new (std::nothrow) MemsetKernel(this->GetName(), this->GetBinHandle());
-        if (kernel == nullptr) {
+        if (kernel == nullptr)
+        {
             return nullptr;
         }
         kernel->Copy(*this);
         return kernel;
     }
 
-    Status InitImpl(const LaunchParam &launchParam) override
-    {
-        return Status::FailStatus(1);
-    }
+    Status InitImpl(const LaunchParam &launchParam) override { return Status::FailStatus(1); }
 
     uint32_t MemsetTiling(const MiniVector<KernelInfo::MemsetInfo> &memsetInfo, MemsetTilingData &tilingData) const
     {
@@ -70,21 +71,30 @@ public:
         uint32_t coreNum = PlatformInfo::Instance().GetCoreNum(CoreType::CORE_TYPE_VECTOR);
         // leave 20% ub for system
         uint64_t maxUbSize = static_cast<uint64_t>(PlatformInfo::Instance().GetUbSize() * 0.8);
-        maxUbSize = (maxUbSize + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES; // align to 32
-        for (size_t i = 0; i < MEMSET_MAX_TENSOR_NUM && i < memsetInfo.size(); ++i) {
+        maxUbSize = (maxUbSize + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES;  // align to 32
+        MKI_CHECK(maxUbSize > 0, "maxUbSize is zero", return 0);
+        for (size_t i = 0; i < MEMSET_MAX_TENSOR_NUM && i < memsetInfo.size(); ++i)
+        {
+            MKI_CHECK(memsetInfo[i].size <= UINT64_MAX - (BLOCK_BYTES - 1),
+                      "memset size overflow, size " << memsetInfo[i].size, return 0);
             uint64_t size = (memsetInfo[i].size + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES;
+            MKI_CHECK(size <= UINT32_MAX, "memset size exceeds UINT32_MAX, size " << size, return 0);
             tilingData.size[i] = size;
-            if (size < BLOCK_BYTES_ONCE * coreNum) {
+            if (size < BLOCK_BYTES_ONCE * coreNum)
+            {
+                uint64_t sizeLoop = std::min(maxUbSize, size);
                 tilingData.sizeBlock[i] = size;
-                tilingData.sizeLoop[i] = size;
+                tilingData.sizeLoop[i] = sizeLoop;
                 blockDim = std::max(blockDim, 1U);
                 maxUb = std::max(maxUb, tilingData.sizeLoop[i]);
-                MKI_LOG(INFO) << "Memset tiling " << i << " single core, size " << size;
+                MKI_LOG(INFO) << "Memset tiling " << i << " single core, size " << size << ", sizeLoop " << sizeLoop;
                 continue;
             }
             MKI_CHECK(coreNum > 0, "coreNum is zero", return 0);
             uint64_t sizeBlock = (size + coreNum - 1) / coreNum;
             uint64_t sizeBlockAligned = (sizeBlock + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES;
+            MKI_CHECK(sizeBlockAligned <= UINT32_MAX,
+                      "memset sizeBlock exceeds UINT32_MAX, sizeBlock " << sizeBlockAligned, return 0);
             uint64_t usedCore = (size + sizeBlockAligned - 1) / sizeBlockAligned;
             blockDim = std::max(blockDim, static_cast<uint32_t>(usedCore));
             tilingData.sizeBlock[i] = sizeBlockAligned;
@@ -101,10 +111,15 @@ public:
 
     Status Run(void **args, uint64_t argsNum, const MiniVector<KernelInfo::MemsetInfo> &memsetInfo, void *stream) const
     {
+        MKI_CHECK(args != nullptr, "args is nullptr", return Status::FailStatus(ERROR_INVALID_VALUE));
         MemsetArgs memsetArgs;
         int ret = memset_s(&memsetArgs, sizeof(MemsetArgs), 0, sizeof(MemsetArgs));
         MKI_CHECK(ret == EOK, "memset_s memsetArgs Error! Error Code: " << ret, return Status::FailStatus(-1));
-        for (size_t i = 0; i < MEMSET_MAX_TENSOR_NUM && i < memsetInfo.size() && i < argsNum; ++i) {
+        for (size_t i = 0; i < MEMSET_MAX_TENSOR_NUM && i < memsetInfo.size(); ++i)
+        {
+            MKI_CHECK(memsetInfo[i].argIdx < argsNum,
+                      "memset argIdx " << memsetInfo[i].argIdx << " exceeds argsNum " << argsNum,
+                      return Status::FailStatus(ERROR_INVALID_VALUE));
             memsetArgs.tensors[i] = args[memsetInfo[i].argIdx];
         }
 
@@ -144,8 +159,12 @@ static MemsetKernel *MemsetInit()
     std::string deviceVersion = PlatformInfo::Instance().GetPlatformName();
     auto &binarys = it->second;
     const BinaryBasicInfo *binaryBasicInfo = nullptr;
-    for (size_t i = 0; i < binarys.size(); i++) {
-        if (binarys.at(i).targetSoc == deviceVersion) { binaryBasicInfo = &binarys.at(i); }
+    for (size_t i = 0; i < binarys.size(); i++)
+    {
+        if (binarys.at(i).targetSoc == deviceVersion)
+        {
+            binaryBasicInfo = &binarys.at(i);
+        }
     }
     MKI_CHECK(binaryBasicInfo != nullptr, "get memset kernel binary info fail", return nullptr);
     static BinHandle binHandle(binaryBasicInfo);
@@ -156,11 +175,11 @@ static MemsetKernel *MemsetInit()
 Status ClearTensors(void **args, uint64_t argsNum, const MiniVector<KernelInfo::MemsetInfo> &memsetInfo, void *stream)
 {
     static std::once_flag initedFlag;
-    static MemsetKernel* memsetKernel = nullptr;
+    static MemsetKernel *memsetKernel = nullptr;
 
     std::call_once(initedFlag, [&]() { memsetKernel = MemsetInit(); });
 
     MKI_CHECK(memsetKernel != nullptr, "memset kernel is nullptr", return Mki::Status::FailStatus(ERROR_INVALID_VALUE));
     return memsetKernel->Run(args, argsNum, memsetInfo, stream);
 }
-} // namespace Mki
+}  // namespace Mki
