@@ -33,7 +33,7 @@ stages:
     name: PreBuild
     jobs:
       JOB_image:
-        name: Test_image
+        name: revise_image
         steps:
           - name: revise_image
             identifier: revise_image
@@ -114,5 +114,5 @@ stages:
 post:
   jobs:
     job_post:
-      name: Test_post
+      name: PostBuild
       uses: cann/.gitcode/.gitcode/workflows/post_action.yml@master
