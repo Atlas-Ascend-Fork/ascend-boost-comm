@@ -26,7 +26,7 @@ Create a local working directory for local code search and management.
 mkdir ${your_working_dir}
 ```
 
-2. Configure the global username and email for Git. (Skip this step if you have completed the configuration.)
+2) Configure the global username and email for Git. (Skip this step if you have completed the configuration.)
 
 Set the Git user name to your GitCode ID.
 
