@@ -51,9 +51,6 @@ git config --global user.email "email@your_email.com"
 
 - ② Log in to your GitCode account and add your SSH public key.
 
-
-- ② Log in to your GitCode account and add your SSH public key.
-
   On the GitCode page, click your avatar in the upper right corner and choose **Settings** below your avatar. Under **Security Settings**, click **SSH Keys**. In the **Add Key** area, add the SSH public key obtained by running the `cat` command.
 
   ![gitcode-ssh](../images/gitcode_ssh.png)
