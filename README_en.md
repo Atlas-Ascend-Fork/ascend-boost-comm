@@ -22,14 +22,15 @@ ascend-boost-comm
 ├── configs               // Build artifacts
 ├── docs                  // Script file directory
 ├── example               // Example code for operator calling
-├── scripts             // Script file directory
-├── src                 // Main source code directory
-├── include             // Public header file directory
+├── pre-commit            // Pre-commit hook configuration
+├── scripts               // Script file directory
+├── src                   // Main source code directory
+│   ├── include           // Public header files
 │   ├── mki_loader        // Logic code related to operator loading
 │   ├── schedule          // Logic code related to operator scheduling
-│   ├── schedule          // Utility classes directory
+│   ├── utils             // Utility classes directory
 │   └── CMakeLists.txt
-├── tests                 # Test code
+└── tests                 // Test code
 ```
 
 ## Product Support
