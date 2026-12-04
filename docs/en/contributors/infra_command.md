@@ -134,7 +134,7 @@ All projects in the CANN community are maintained by the Bot. This means that de
                 <strong>Pull Request</strong>
             </td>
             <td>
-                Adds the <strong>lgtm</strong> label to indicate that the committers approve the PR.
+                Adds the <strong>approved</strong> label to indicate that the committers approve the PR.
             </td>
             <td>
               Committers of the SIG group to which the repository belongs
