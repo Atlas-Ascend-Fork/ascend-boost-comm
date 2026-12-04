@@ -22,6 +22,7 @@ ascend-boost-comm
 ├── configs               // 构建相关配置文件
 ├── docs                  // 文档文件存放目录
 ├── example               // 算子调用示例代码
+├── pre-commit            // 提交前检查配置文件
 ├── scripts               // 脚本文件存放目录
 ├── src                   // 主体源代码目录
 │   ├── include           // 存放公共头文件
