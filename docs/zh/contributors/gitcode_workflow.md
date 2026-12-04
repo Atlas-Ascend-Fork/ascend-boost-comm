@@ -49,9 +49,6 @@ git config --global user.email "email@your_email.com"
   cat ~/.ssh/id_rsa.pub
   ```
 
-- ② 登录您个人的远程仓库网站Gitcode账户并添加您的SSH公钥
-
-
 - ② 登录您个人的远程仓库网站Gitcode账户并添加您的ssh公钥
 
   请在Gitcode网页点击右上角的“个人头像”进入个人Gitcode账户，并点击个人头像下的“个人设置”，进入个人设置页面。在“个人设置->安全设置”下，点击“SSH公钥”，在“添加公钥”内把cat命令获取到的ssh公钥添加进去。
