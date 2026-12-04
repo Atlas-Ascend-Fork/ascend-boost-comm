@@ -116,5 +116,5 @@ Ascend Boost Comm属于CANN开放项目，在参与贡献前，请了解[CANN开
    (1) 进行代码开发前，请先将需要Ascend Boost Comm仓库fork到个人仓，然后将个人仓下载到本地。并在本地分支进行代码修改、构建与验证。
    (2) 代码验证满足贡献要求后，提交Pull-Request，将代码贡献到Ascend Boost Comm，在[Pull-Request列表](https://gitcode.com/cann/ascend-boost-comm/pulls)，可以找到提交的Pull-Request。
    (3) 在提交的Pull-Request的评论区，评论`compile`触发编译。
-   (4) 请注意查看门禁测试结果，若未通过，请根据问题提示进行本地代码修改；若通过，此PR会被分配给commiter检视，请关注commiter的检视意见。
+   (4) 请注意查看门禁测试结果，若未通过，请根据问题提示进行本地代码修改；若通过，此PR会被分配给committer检视，请关注committer的检视意见。
    (5) 当您的PR检视通过后，代码会合入Ascend Boost Comm源码仓。
