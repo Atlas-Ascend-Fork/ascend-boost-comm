@@ -124,10 +124,14 @@ def get_header_from_file(file_path):
             if task_ration_type == "tilingKey":
                 task_ration = 0
             else:
-                ration = [int(r) for r in task_ration_type.split(":")]
+                try:
+                    ration = [int(r) for r in task_ration_type.split(":")]
+                except ValueError:
+                    logging.error("ration is invalid: %s", task_ration_type)
+                    return b'', False
                 if len(ration) != 2:
                     logging.error("ration is invalid: %s", task_ration_type)
-                    result = False
+                    return b'', False
                 task_ration = (ration[0] << 16) + ration[1]
             header = header + struct.pack('I', intercore_sync) + struct.pack('I', task_ration)
 
@@ -230,7 +234,7 @@ def compile_ascendc_code(obj_path, dst_cpp_path, is_const=True):
     kernel = obj_path.split('/')[-2]
     target_version = obj_realpath.split('/')[-4]
     output_dir = os.path.dirname(dst_cpp_path)
-    if not os.path.exists(output_dir):
+    if output_dir:
         os.makedirs(output_dir, exist_ok=True)
     result = write_to_cpp(obj_path, header, dst_cpp_path, kernel, target_version)
     if not result:
