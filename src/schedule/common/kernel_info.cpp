@@ -49,6 +49,7 @@ Status KernelInfo::InitArgs(uint64_t len)
 {
     MKI_CHECK(len <= maxArgsSize, "failed to check args len " << len, return Status::FailStatus(ERROR_INVALID_VALUE));
 
+    ResetArgs();
     args_ = new (std::nothrow) uint8_t[len];
     MKI_CHECK(args_ != nullptr, "failed to new args, len " << len, return Status::FailStatus(ERROR_INVALID_VALUE));
 
@@ -252,6 +253,13 @@ void KernelInfo::SetLaunchWithTiling(bool flag)
         return;
     }
     ResetTilingInfo();
+    if (!launchWithTiling_)
+    {
+        tilingExtInfo_.hostTilingAddr = nullptr;
+        tilingExtInfo_.hostTilingSize = 0;
+        tilingExtInfo_.constTensorOffset = 0;
+        tilingExtInfo_.usedSize = 0;
+    }
     initFlag_ = false;
     launchWithTiling_ = flag;
 }
@@ -307,7 +315,8 @@ void KernelInfo::FreeTilingHost()
 
 void KernelInfo::Copy(const KernelInfo &other)
 {
-    launchWithTiling_ = other.launchWithTiling_;
+    MKI_CHECK_NO_LOG(this != &other, return);
+    SetLaunchWithTiling(other.launchWithTiling_);
     if (!other.initFlag_)
     {
         MKI_LOG(WARN) << "copy blank kernel info";
