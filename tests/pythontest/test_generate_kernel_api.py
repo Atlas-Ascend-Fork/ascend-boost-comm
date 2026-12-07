@@ -39,6 +39,15 @@ class GenerateKernelApiTest(unittest.TestCase):
             self.assertIn(generator.INITDUMP_CONTENT, output)
             self.assertEqual(src.read_text(encoding='utf-8'), source)
 
+    def test_add_include_prepends_when_no_existing_include(self):
+        source = 'extern "C" __global__ __aicore__ void k(GM_ADDR x) {}\n'
+        result = generator.add_include_file_in_kernel_file(source)
+        self.assertEqual(result, generator.INCLUDE_CONTENT + '\n' + source)
+
+    def test_empty_param_list_returns_definition_unchanged(self):
+        func_def = 'extern "C" __global__ __aicore__ void empty_kernel()'
+        self.assertEqual(generator.add_param_in_kernel_function_definition(func_def, 'CPP'), func_def)
+
 
 if __name__ == '__main__':
     unittest.main()

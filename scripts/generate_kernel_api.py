@@ -21,24 +21,27 @@ INCLUDE_CONTENT = "#include \"kernel_operator.h\""
 
 # 对于CCE算子文件，在开头添加
 def add_include_file_in_kernel_file(src_content):
+    if src_content.find(INCLUDE_CONTENT) != -1:
+        return src_content
     include_start_idx = src_content.find("#include")
-    if src_content.find(INCLUDE_CONTENT) == -1:
-        return src_content[:include_start_idx] + INCLUDE_CONTENT + '\n' + src_content[include_start_idx:]
-    return src_content
+    if include_start_idx == -1:
+        return INCLUDE_CONTENT + '\n' + src_content
+    return src_content[:include_start_idx] + INCLUDE_CONTENT + '\n' + src_content[include_start_idx:]
 
 
 # 替换算子核函数接口，添加一个新的workspace参数用于存放dump数据
 def add_param_in_kernel_function_definition(kernel_func_def, file_type):
-    new_kernel_func_def = ""
+    new_kernel_func_def = kernel_func_def
     param_start_idx = kernel_func_def.find('(') + 1
     param_end_idx = kernel_func_def.find(')')
-    param_parts = kernel_func_def[param_start_idx:param_end_idx].strip().split(',')
+    param_str = kernel_func_def[param_start_idx:param_end_idx].strip()
     # 找到函数定义中最后一个逗号，在此逗号后面添加DUMP_WORKSPACE_CCE或者DUMP_WORKSPACE_CPP
-    if not param_parts:
+    if not param_str:
         print(
             f"the kernel function has no param, please check the kernel function, kernel function definiton: {kernel_func_def}"
         )
     else:
+        param_parts = param_str.split(',')
         # 这里一个正常的kernel核函数其param个数一定大于等于2(intensor、tiling)
         if file_type == "CCE":
             if "GM_ADDR" in kernel_func_def:
