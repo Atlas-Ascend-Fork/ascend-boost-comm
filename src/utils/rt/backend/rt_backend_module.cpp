@@ -107,6 +107,7 @@ int RtBackend::ModuleCreate(MkiRtModuleInfo *moduleInfo, MkiRtModule *module)
 
 int RtBackend::ModuleCreateFromFile(const char *moduleFilePath, MkiRtModuleType type, int version, MkiRtModule *module)
 {
+    CHECK_FUN_PARA_RETURN(moduleFilePath);
     CHECK_FUN_PARA_RETURN(module);
     std::string realPath = FileSystem::PathCheckAndRegular(moduleFilePath);
     MKI_CHECK(!realPath.empty(), "moduleFilePath is null", return MKIRT_ERROR_PARA_CHECK_FAIL);
@@ -117,7 +118,13 @@ int RtBackend::ModuleCreateFromFile(const char *moduleFilePath, MkiRtModuleType 
     }
 
     fd.seekg(0, std::ios::end);
-    size_t fileSize = static_cast<size_t>(fd.tellg());
+    std::streampos endPos = fd.tellg();
+    if (endPos < 0)
+    {
+        MKI_LOG(ERROR) << "failed to get file size";
+        return MKIRT_ERROR_OPEN_BIN_FILE_FAIL;
+    }
+    size_t fileSize = static_cast<size_t>(endPos);
     if (fileSize > static_cast<size_t>(MAX_FILE_SIZE))
     {
         MKI_LOG(ERROR) << "max file size exceeded";
@@ -125,7 +132,15 @@ int RtBackend::ModuleCreateFromFile(const char *moduleFilePath, MkiRtModuleType 
     }
     fd.seekg(0, std::ios::beg);
     std::vector<char> fileBuf(fileSize, 0);
-    fd.read(fileBuf.data(), fileSize);
+    if (fileSize > 0)
+    {
+        fd.read(fileBuf.data(), static_cast<std::streamsize>(fileSize));
+        if (!fd)
+        {
+            MKI_LOG(ERROR) << "failed to read module file";
+            return MKIRT_ERROR_OPEN_BIN_FILE_FAIL;
+        }
+    }
 
     MkiRtModuleInfo moduleInfo;
     moduleInfo.type = type;
