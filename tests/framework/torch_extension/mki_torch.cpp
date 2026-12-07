@@ -294,7 +294,7 @@ std::string MkiTorch::RunOp(Mki::LaunchParam &launchParam)
     }
     else
     {
-        InitTilingAtMkiTorch(kernel, launchParam, runInfo);
+        retStr = InitTilingAtMkiTorch(kernel, launchParam, runInfo);
         MKI_CHECK(retStr == "ok", "failed to init tiling in mkiTorch", return retStr);
     }
 
@@ -352,7 +352,7 @@ std::string MkiTorch::RunOpPerf(Mki::LaunchParam &launchParam, int runTimes)
     }
     else
     {
-        InitTilingAtMkiTorch(kernel, launchParam, runInfo);
+        retStr = InitTilingAtMkiTorch(kernel, launchParam, runInfo);
         MKI_CHECK(retStr == "ok", "failed to init tiling in mkiTorch", return retStr);
     }
 
