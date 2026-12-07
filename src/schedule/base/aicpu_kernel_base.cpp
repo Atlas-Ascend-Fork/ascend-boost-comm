@@ -33,7 +33,7 @@ class AicpuKernelParamBuilder
         uint8_t *argsPtr = kernelInfo.GetArgs();
         uint64_t argsSize = kernelInfo.GetArgsSize();
         MKI_CHECK(argsPtr != nullptr, "args size invalid", return Status::FailStatus(-1));
-        MKI_CHECK(argsNum * sizeof(void *) <= argsSize, "args size invalid", return Status::FailStatus(-1));
+        MKI_CHECK(argsNum <= argsSize / sizeof(void *), "args size invalid", return Status::FailStatus(-1));
         auto ret = memset_s(argsPtr, argsSize, 0, argsNum * sizeof(void *));
         MKI_CHECK(ret == EOK, "memory set failed", return Status::FailStatus(ERROR_INVALID_VALUE));
         void **args = reinterpret_cast<void **>(static_cast<void *>(argsPtr));
@@ -43,14 +43,17 @@ class AicpuKernelParamBuilder
         MKI_CHECK(status.Ok(), "failed to update input output args", return status);
 
         // Set soName and kernelName
-        uint32_t tensorOffset = argsNum * sizeof(void *);
-        uint32_t soNameSize = soName_.length();
-        uint32_t kernelNameSize = deviceKernelName_.length();
-        ret = memcpy_s(argsPtr + tensorOffset, soNameSize, soName_.c_str(), soNameSize);
+        uint64_t tensorOffset = argsNum * sizeof(void *);
+        uint64_t soNameSize = soName_.length();
+        uint64_t kernelNameSize = deviceKernelName_.length();
+        uint64_t remainSize = argsSize - tensorOffset;
+        MKI_CHECK(remainSize >= 2 && soNameSize <= remainSize - 2 && kernelNameSize <= remainSize - soNameSize - 2,
+                  "args size invalid", return Status::FailStatus(ERROR_INVALID_VALUE));
+        ret = memcpy_s(argsPtr + tensorOffset, remainSize, soName_.c_str(), soNameSize + 1);
         MKI_CHECK(ret == EOK, "memcpy for soName fail, errCode:" << ret,
                   return Status::FailStatus(ERROR_INVALID_VALUE));
-        ret = memcpy_s(argsPtr + tensorOffset + soNameSize + 1, kernelNameSize, deviceKernelName_.c_str(),
-                       kernelNameSize);
+        ret = memcpy_s(argsPtr + tensorOffset + soNameSize + 1, remainSize - soNameSize - 1, deviceKernelName_.c_str(),
+                       kernelNameSize + 1);
         MKI_CHECK(ret == EOK, "memcpy for kernelName fail, errCode:" << ret,
                   return Status::FailStatus(ERROR_INVALID_VALUE));
 
@@ -59,8 +62,8 @@ class AicpuKernelParamBuilder
         kernelParam_.aicpuArgsEx = &argsEx_;
         argsEx_.args = argsPtr;
         argsEx_.argsSize = argsSize;
-        argsEx_.soNameAddrOffset = tensorOffset;
-        argsEx_.kernelNameAddrOffset = tensorOffset + soNameSize + 1;
+        argsEx_.soNameAddrOffset = static_cast<uint32_t>(tensorOffset);
+        argsEx_.kernelNameAddrOffset = static_cast<uint32_t>(tensorOffset + soNameSize + 1);
         return status;
     }
 
@@ -239,6 +242,7 @@ Kernel *AicpuKernelBase::Clone() const
 {
     MKI_CHECK(creator_ != nullptr, kernelName_ << " creator is nullptr", return nullptr);
     AicpuKernelBase *kernel = creator_();
+    MKI_CHECK(kernel != nullptr, kernelName_ << " create kernel failed", return nullptr);
     kernel->Copy(*this);
     return kernel;
 }
