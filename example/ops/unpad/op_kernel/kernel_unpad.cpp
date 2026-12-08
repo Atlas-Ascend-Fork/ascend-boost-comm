@@ -16,13 +16,12 @@ constexpr int32_t BUFFER_NUM = 1;
 constexpr int32_t ELE_PER_BLK = 8;
 constexpr int32_t MAX_BATCH_NUM = 64;
 
-class KernelUnpad {
-public:
+class KernelUnpad
+{
+   public:
     __aicore__ inline KernelUnpad() {}
-    __aicore__ inline void Init(GM_ADDR input_ids,
-                                GM_ADDR cum_offsets_now, GM_ADDR token_num,
-                                GM_ADDR seq_len, GM_ADDR x_remove_padding,
-                                GM_ADDR cum_offsets_out, GM_ADDR padding_offset,
+    __aicore__ inline void Init(GM_ADDR input_ids, GM_ADDR cum_offsets_now, GM_ADDR token_num, GM_ADDR seq_len,
+                                GM_ADDR x_remove_padding, GM_ADDR cum_offsets_out, GM_ADDR padding_offset,
                                 uint32_t padLength_, uint32_t batch)
     {
         this->padLength_ = padLength_;
@@ -35,22 +34,22 @@ public:
         cumOffsetOutGm.SetGlobalBuffer((__gm__ int32_t *)cum_offsets_out, batch_);
         paddingOffsetGm.SetGlobalBuffer((__gm__ int32_t *)padding_offset, padLength_ * batch_);
         padLengthAlign_ = ((padLength_ + ELE_PER_BLK - 1) / ELE_PER_BLK) * ELE_PER_BLK;
-        batchAlign_ = ((batch_ + ELE_PER_BLK - 1) / ELE_PER_BLK) * ELE_PER_BLK;
         pipe_.InitBuffer(inputIdsQueue_, BUFFER_NUM, padLengthAlign_ * sizeof(int64_t));
         pipe_.InitBuffer(cumOffsetsQueue_, BUFFER_NUM, MAX_BATCH_NUM * sizeof(int32_t));
         pipe_.InitBuffer(seqLenQueue_, BUFFER_NUM, MAX_BATCH_NUM * sizeof(int32_t));
         pipe_.InitBuffer(xRemovePaddingQueue_, padLengthAlign_ * sizeof(int64_t));
         pipe_.InitBuffer(cumOffsetOutQueue_, BUFFER_NUM, MAX_BATCH_NUM * sizeof(int32_t));
-        pipe_.InitBuffer(broadCastBuf_, padLengthAlign_ *  sizeof(int32_t));
-        pipe_.InitBuffer(cumOffsetsBuf_, MAX_BATCH_NUM *  sizeof(int32_t));
-        pipe_.InitBuffer(seqLenBuf_, MAX_BATCH_NUM *  sizeof(int32_t));
+        pipe_.InitBuffer(broadCastBuf_, padLengthAlign_ * sizeof(int32_t));
+        pipe_.InitBuffer(cumOffsetsBuf_, MAX_BATCH_NUM * sizeof(int32_t));
+        pipe_.InitBuffer(seqLenBuf_, MAX_BATCH_NUM * sizeof(int32_t));
     }
 
     __aicore__ inline void Process()
     {
         AscendC::PipeBarrier<PIPE_MTE2>();
         AscendC::PipeBarrier<PIPE_ALL>();
-        for (uint64_t i = 0; i < batch_; i++) {
+        for (uint64_t i = 0; i < batch_; i++)
+        {
             CopyIn(i);
             CopyOnce();
             AscendC::PipeBarrier<PIPE_MTE2>();
@@ -63,15 +62,94 @@ public:
         ClearStep();
     }
 
-private:
+   private:
+    // 本次搬运长度不超过 Tensor 里剩下的元素，避免越过 batch_ * padLength_。
+    __aicore__ inline uint32_t Clip(int64_t offset, uint32_t request) const
+    {
+        const int64_t limit = static_cast<int64_t>(batch_) * padLength_;
+        if (offset < 0 || offset >= limit)
+        {
+            return 0;
+        }
+        const int64_t remain = limit - offset;
+        return static_cast<uint32_t>(request < remain ? request : remain);
+    }
+
+    // 910B 支持 DataCopyPad：按真实字节数搬，GM 起点不必 32B 对齐，UB 侧补齐。
+    // 310P 不支持，整段标量，避免标量回写和 DataCopy 混用同一条 64B cache line。
+#if defined(__CCE_KT_TEST__) || (__CCE_AICORE__ == 220)
+    template <typename T>
+    __aicore__ inline void CopyGm(LocalTensor<T> dst, GlobalTensor<T> src, uint32_t count)
+    {
+        const uint32_t perBlk = 32 / sizeof(T);
+        const uint32_t tail = count % perBlk;
+        const uint8_t rightPad = static_cast<uint8_t>(tail == 0 ? 0 : perBlk - tail);
+        DataCopyExtParams ext{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> pad{rightPad != 0, 0, rightPad, static_cast<T>(0)};
+        DataCopyPad(dst, src, ext, pad);
+    }
+
+    template <typename T>
+    __aicore__ inline void CopyGm(GlobalTensor<T> dst, LocalTensor<T> src, uint32_t count)
+    {
+        DataCopyExtParams ext{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
+        DataCopyPad(dst, src, ext);
+    }
+#else
+    // 310P 分支：标量搬运。SetValue 写 GM 走标量管道(S)，与 MTE3 的 DataCopy 存在
+    // 同一条 cache line 的读写竞争，进出都要用 PIPE_ALL 隔开。
+    template <typename T>
+    __aicore__ inline void CopyGm(LocalTensor<T> dst, GlobalTensor<T> src, uint32_t count)
+    {
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            dst.SetValue(i, src.GetValue(i));
+        }
+    }
+
+    template <typename T>
+    __aicore__ inline void CopyGm(GlobalTensor<T> dst, LocalTensor<T> src, uint32_t count)
+    {
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            dst.SetValue(i, src.GetValue(i));
+        }
+    }
+#endif
+
+    // 末尾补 0：从 tailIndex 一直清到 Tensor 结尾。单次最多搬 padLengthAlign_ 个，
+    // 因为 UB 里只准备了这么多 0，所以按块循环。
+    template <typename T>
+    __aicore__ inline void ZeroTail(GlobalTensor<T> gm, LocalTensor<T> zeroBuf, int64_t tailIndex, int32_t cumLast)
+    {
+        if (cumLast <= 0)
+        {
+            return;
+        }
+        int64_t offset = tailIndex;
+        int64_t remain = cumLast;
+        while (remain > 0)
+        {
+            const uint32_t count = Clip(offset, padLengthAlign_);
+            if (count == 0)
+            {
+                break;
+            }
+            CopyGm(gm[offset], zeroBuf, count);
+            offset += count;
+            remain -= count;
+        }
+    }
+
     __aicore__ inline void CopyOnce()
     {
         LocalTensor<int32_t> seqLenLocal = seqLenQueue_.AllocTensor<int32_t>();
         AscendC::LocalTensor<int32_t> cumOffsetsBuffer = cumOffsetsBuf_.Get<int32_t>();
         AscendC::LocalTensor<int32_t> seqLenBufBuffer = seqLenBuf_.Get<int32_t>();
-        DataCopy(seqLenLocal, seqLenGm, MAX_BATCH_NUM);
-        DataCopy(cumOffsetsBuffer, cumOffsetsNowGm, MAX_BATCH_NUM);
-        DataCopy(seqLenBufBuffer, seqLenGm, MAX_BATCH_NUM);
+        const uint32_t batch = static_cast<uint32_t>(batch_);
+        CopyGm(seqLenLocal, seqLenGm, batch);
+        CopyGm(cumOffsetsBuffer, cumOffsetsNowGm, batch);
+        CopyGm(seqLenBufBuffer, seqLenGm, batch);
         seqLenQueue_.EnQue(seqLenLocal);
     }
 
@@ -82,17 +160,21 @@ private:
         AscendC::LocalTensor<int32_t> broadCast = broadCastBuf_.Get<int32_t>();
         AscendC::LocalTensor<int32_t> cumOffsetOutLocal = cumOffsetOutQueue_.AllocTensor<int32_t>();
         seqLenZero_ = seqLenLocal.GetValue(0);
-        if (progress == 0) {
+        if (progress == 0)
+        {
             Duplicate(broadCast, (int32_t)0, padLengthAlign_);
             AscendC::PipeBarrier<PIPE_ALL>();
-        } else {
+        }
+        else
+        {
             Duplicate(broadCast, (int32_t)cumOffsetsBuffer.GetValue(progress - 1), padLengthAlign_);
             AscendC::PipeBarrier<PIPE_V>();
         }
         AscendC::PipeBarrier<PIPE_ALL>();
         cumOffsetOutLocal.SetValue(0, (int32_t)0);
-        for (uint32_t x = 1; x < batch_; x++) {
-                cumOffsetOutLocal.SetValue(x, cumOffsetsBuffer.GetValue(x - 1));
+        for (uint32_t x = 1; x < batch_; x++)
+        {
+            cumOffsetOutLocal.SetValue(x, cumOffsetsBuffer.GetValue(x - 1));
         }
         cumOffsetOutQueue_.EnQue<int32_t>(cumOffsetOutLocal);
         seqLenQueue_.FreeTensor(seqLenLocal);
@@ -103,21 +185,34 @@ private:
         AscendC::LocalTensor<int32_t> cumOffsetsBuffer = cumOffsetsBuf_.Get<int32_t>();
         LocalTensor<int32_t> cumOffsetOutLocal = cumOffsetOutQueue_.DeQue<int32_t>();
         AscendC::LocalTensor<int32_t> broadCast = broadCastBuf_.Get<int32_t>();
-        if (progress == 0) {
-            DataCopy(paddingOffsetGm, broadCast, padLengthAlign_);
-        } else {
-            DataCopy(paddingOffsetGm[seqLenZero_ + (progress - 1) * padLength_ -
-                     cumOffsetsBuffer.GetValue(progress - 1) +
-                     cumOffsetsBuffer.GetValue(0)], broadCast, padLengthAlign_);
+        int64_t outIndex = 0;
+        if (progress != 0)
+        {
+            outIndex = seqLenZero_ + static_cast<int64_t>(progress - 1) * padLength_ -
+                       cumOffsetsBuffer.GetValue(progress - 1) + cumOffsetsBuffer.GetValue(0);
         }
-        DataCopy(cumOffsetOutGm, cumOffsetOutLocal, batchAlign_);
+        const uint32_t count = Clip(outIndex, padLengthAlign_);
+        if (count > 0)
+        {
+            CopyGm(paddingOffsetGm[outIndex], broadCast, count);
+        }
+        CopyGm(cumOffsetOutGm, cumOffsetOutLocal, static_cast<uint32_t>(batch_));
         cumOffsetOutQueue_.FreeTensor(cumOffsetOutLocal);
     }
 
     __aicore__ inline void CopyIn(uint64_t progress)
     {
         LocalTensor<int64_t> inputIdsLocal = inputIdsQueue_.AllocTensor<int64_t>();
-        DataCopy(inputIdsLocal, inputIdsGm[progress * padLength_], padLengthAlign_);
+        const int64_t inIndex = static_cast<int64_t>(progress) * padLength_;
+        const uint32_t count = Clip(inIndex, padLengthAlign_);
+        CopyGm(inputIdsLocal, inputIdsGm[inIndex], count);
+#if !defined(__CCE_KT_TEST__) && (__CCE_AICORE__ != 220)
+        // 310P 走标量搬运，UB 里没读到的部分要显式清零。
+        for (uint32_t i = count; i < padLengthAlign_; ++i)
+        {
+            inputIdsLocal.SetValue(i, (int64_t)0);
+        }
+#endif
         inputIdsQueue_.EnQue(inputIdsLocal);
     }
 
@@ -137,19 +232,17 @@ private:
         LocalTensor<int64_t> xRemovePaddingLocal = xRemovePaddingQueue_.Get<int64_t>();
         AscendC::LocalTensor<int32_t> broadCast = broadCastBuf_.Get<int32_t>();
 
-        if (progress == 0) {
-            DataCopy(xRemovePaddingGm, xRemovePaddingLocal, padLengthAlign_);
-        } else {
-            DataCopy(xRemovePaddingGm[progress * padLength_ - cumOffsetsBuffer.GetValue(progress - 1)],
-                     xRemovePaddingLocal, padLengthAlign_);
+        int64_t outIndex = 0;
+        if (progress != 0)
+        {
+            outIndex = static_cast<int64_t>(progress) * padLength_ - cumOffsetsBuffer.GetValue(progress - 1);
+        }
+        const uint32_t count = Clip(outIndex, padLengthAlign_);
+        if (count > 0)
+        {
+            CopyGm(xRemovePaddingGm[outIndex], xRemovePaddingLocal, count);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
-
-        for (int32_t i = 0; i < padLengthAlign_; i++) {
-            xRemovePaddingLocal.SetValue(i, (int64_t)0);
-        }
-        DataCopy(xRemovePaddingGm[batch_ * padLength_ - cumOffsetsBuffer.GetValue(batch_ - 1)],
-            xRemovePaddingLocal, padLengthAlign_);
     }
 
     __aicore__ inline void ClearStep()
@@ -159,21 +252,22 @@ private:
         AscendC::LocalTensor<int32_t> broadCast = broadCastBuf_.Get<int32_t>();
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        for (int32_t i = 0; i < padLengthAlign_; i++) {
+        for (int32_t i = 0; i < padLengthAlign_; i++)
+        {
             xRemovePaddingLocal.SetValue(i, (int64_t)0);
         }
         Duplicate(broadCast, (int32_t)0, padLengthAlign_);
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        DataCopy(paddingOffsetGm[batch_ * padLength_ - cumOffsetsBuffer.GetValue(batch_ - 1)],
-            broadCast, padLengthAlign_);
-
-        DataCopy(xRemovePaddingGm[batch_ * padLength_ - cumOffsetsBuffer.GetValue(batch_ - 1)],
-            xRemovePaddingLocal, padLengthAlign_);
+        const int32_t cumLast = cumOffsetsBuffer.GetValue(batch_ - 1);
+        const int64_t tailIndex = static_cast<int64_t>(batch_ * padLength_) - cumLast;
+        ZeroTail(paddingOffsetGm, broadCast, tailIndex, cumLast);
+        ZeroTail(xRemovePaddingGm, xRemovePaddingLocal, tailIndex, cumLast);
     }
-private:
+
+   private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM>  inputIdsQueue_, cumOffsetsQueue_, tokenNumQueue_, seqLenQueue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inputIdsQueue_, cumOffsetsQueue_, tokenNumQueue_, seqLenQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> cumOffsetOutQueue_, paddingOffsetQueue_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> broadCastBuf_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> cumOffsetsBuf_;
@@ -185,7 +279,6 @@ private:
     uint32_t padLength_{1};
     uint64_t batch_{1};
     uint32_t padLengthAlign_{16};
-    uint32_t batchAlign_{8};
     int64_t seqLenZero_{0};
 };
 
@@ -207,16 +300,16 @@ inline __aicore__ void InitTilingData(const __gm__ uint8_t *p_tilingdata, Mki::U
 }
 
 #define GET_TILING_DATA(tiling_data, tiling_arg) \
-    Mki::UnpadTilingData tiling_data;         \
+    Mki::UnpadTilingData tiling_data;            \
     InitTilingData(tiling_arg, &(tiling_data))
 
-extern "C" __global__ __aicore__ void unpad(GM_ADDR input_ids,
-    GM_ADDR cum_offsets_now, GM_ADDR token_num, GM_ADDR seq_len, GM_ADDR x_remove_padding,
-    GM_ADDR cum_offsets_out, GM_ADDR padding_offset, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void unpad(GM_ADDR input_ids, GM_ADDR cum_offsets_now, GM_ADDR token_num,
+                                            GM_ADDR seq_len, GM_ADDR x_remove_padding, GM_ADDR cum_offsets_out,
+                                            GM_ADDR padding_offset, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
     KernelUnpad op;
-    op.Init(input_ids, cum_offsets_now, token_num, seq_len,
-            x_remove_padding, cum_offsets_out, padding_offset, tilingData.padLength, tilingData.batch);
+    op.Init(input_ids, cum_offsets_now, token_num, seq_len, x_remove_padding, cum_offsets_out, padding_offset,
+            tilingData.padLength, tilingData.batch);
     op.Process();
 }
