@@ -9,17 +9,24 @@
  */
 
 #include <mki/base/kernel_base.h>
-#include <mki_loader/op_register.h>
 #include <mki/utils/assert/assert.h>
 #include <mki/utils/log/log.h>
+#include <mki_loader/op_register.h>
+
 #include "atbops/params/params.h"
 #include "ops/addcustom/tiling/addcustom_tiling.h"
 #include "ops/addcustom/tiling/tiling_data.h"
 
-namespace Mki {
+namespace Mki
+{
 
-class AddcustomKernel : public KernelBase {
-public:
+// 算子固定输入/输出张量数量。
+static constexpr uint32_t ADDCUSTOM_INPUT_NUM = 2;
+static constexpr uint32_t ADDCUSTOM_OUTPUT_NUM = 1;
+
+class AddcustomKernel : public KernelBase
+{
+   public:
     explicit AddcustomKernel(const std::string &kernelName, const BinHandle *handle) noexcept
         : KernelBase(kernelName, handle)
     {
@@ -28,8 +35,12 @@ public:
     /* --------- 框架回调 --------- */
     bool CanSupport(const LaunchParam &launchParam) const override
     {
-        MKI_CHECK(launchParam.GetParam().Type() == typeid(OpParam::Addcustom),
-                     "Addcustom valid: param type invalid", return false);
+        MKI_CHECK(launchParam.GetInTensorCount() == ADDCUSTOM_INPUT_NUM, "addcustom in tensor num invalid",
+                  return false);
+        MKI_CHECK(launchParam.GetOutTensorCount() == ADDCUSTOM_OUTPUT_NUM, "addcustom out tensor num invalid",
+                  return false);
+        MKI_CHECK(launchParam.GetParam().Type() == typeid(OpParam::Addcustom), "Addcustom valid: param type invalid",
+                  return false);
         return true;
     }
 
@@ -41,11 +52,11 @@ public:
 
     Status InitImpl(const LaunchParam &launchParam) override
     {
-        return AddcustomTiling(launchParam, kernelInfo_);   // 复用 addcustom_tiling.cpp 中的 tiling 函数
+        return AddcustomTiling(launchParam, kernelInfo_);  // 复用 addcustom_tiling.cpp 中的 tiling 函数
     }
 };
 
 /* ---------- 注册到框架 ---------- */
 REG_KERNEL_BASE(AddcustomKernel);
 
-}   // namespace Mki
+}  // namespace Mki

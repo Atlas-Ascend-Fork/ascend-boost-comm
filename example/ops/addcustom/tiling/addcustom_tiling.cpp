@@ -25,6 +25,9 @@
 
 namespace Mki
 {
+// 算子固定输入张量数量：x + y。
+static constexpr uint32_t ADDCUSTOM_INPUT_NUM = 2;
+
 Status BuildAddcustomTiling(uint32_t totalLength, uint32_t coreNum, AddcustomTilingData &tilingData, uint32_t &blockDim)
 {
     MKI_CHECK(totalLength > 0, "addcustom totalLength must be positive",
@@ -124,12 +127,21 @@ Status AddcustomTiling(const LaunchParam &launchParam, KernelInfo &kernelInfo)
                                         "Failed to check addcustom param, type of specificParam is not "
                                         "equals to OpParam::Addcustom"));
 
-    MKI_CHECK(launchParam.GetInTensorCount() > 0, "addcustom input tensor is empty",
-              return Status::FailStatus(ERROR_INVALID_VALUE, "addcustom input tensor is empty"));
-    const auto &inTensor = launchParam.GetInTensor(0);
-    MKI_CHECK(inTensor.desc.dims.size() >= 1, "addcustom input rank must be at least 1",
-              return Status::FailStatus(ERROR_INVALID_VALUE, "addcustom input rank must be at least 1"));
-    const int64_t length = static_cast<int64_t>(inTensor.desc.Numel());
+    MKI_CHECK(launchParam.GetInTensorCount() == ADDCUSTOM_INPUT_NUM, "addcustom input tensor num must be 2",
+              return Status::FailStatus(ERROR_INVALID_VALUE, "addcustom input tensor num must be 2"));
+    const auto &xTensor = launchParam.GetInTensor(0);
+    const auto &yTensor = launchParam.GetInTensor(1);
+    MKI_CHECK(xTensor.desc.dims.size() >= 1, "addcustom 1st input rank must be at least 1",
+              return Status::FailStatus(ERROR_INVALID_VALUE, "addcustom 1st input rank must be at least 1"));
+    MKI_CHECK(yTensor.desc.dims.size() >= 1, "addcustom 2nd input rank must be at least 1",
+              return Status::FailStatus(ERROR_INVALID_VALUE, "addcustom 2nd input rank must be at least 1"));
+    // kernel 按第一输入的长度同时访问 x/y，两输入形状不一致会越界读 y，这里拒绝执行。
+    MKI_CHECK(xTensor.desc.dims == yTensor.desc.dims, "addcustom 1st and 2nd inTensor's shape must be same",
+              return Status::FailStatus(ERROR_INVALID_VALUE, "addcustom 1st and 2nd inTensor's shape must be same"));
+    MKI_CHECK(xTensor.desc.dtype == TENSOR_DTYPE_FLOAT16 && yTensor.desc.dtype == TENSOR_DTYPE_FLOAT16,
+              "addcustom input dtype must be float16",
+              return Status::FailStatus(ERROR_INVALID_VALUE, "addcustom input dtype must be float16"));
+    const int64_t length = static_cast<int64_t>(xTensor.desc.Numel());
     MKI_CHECK(length > 0 && static_cast<uint64_t>(length) <= std::numeric_limits<uint32_t>::max(),
               "addcustom totalLength is invalid",
               return Status::FailStatus(ERROR_INVALID_VALUE, "addcustom totalLength is invalid"));
