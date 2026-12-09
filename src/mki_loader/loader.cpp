@@ -9,6 +9,8 @@
  */
 #include "loader.h"
 
+#include <sys/stat.h>
+
 #include <fstream>
 
 #include "loader_stream_cleanup.h"
@@ -112,13 +114,22 @@ bool Loader::GetAicpuDeviceKernelSo(uint32_t &fileSize)
     searchPath = FileSystem::PathCheckAndRegular(searchPath);
     MKI_CHECK(!searchPath.empty(), "aicpu kernel so path is invalid", return false);
 
+    struct stat fileStat {};
+    MKI_CHECK(stat(searchPath.c_str(), &fileStat) == 0 && S_ISREG(fileStat.st_mode),
+              "aicpu kernel so is not a regular file", return false);
+
     // Open .so file
     std::ifstream istrm(searchPath, std::ios::in | std::ios::binary | std::ios::ate);
     MKI_CHECK(istrm.is_open(), "failed to open aicpu kernel so", return false);
 
-    MKI_CHECK(istrm.tellg() < std::numeric_limits<uint32_t>::max(),
-              "file size " << istrm.tellg() << " is larger than expected ~4GB", return false);
-    fileSize = static_cast<uint32_t>(istrm.tellg());
+    // tellg() returns -1 when the position is unavailable. Compare that signed
+    // value before casting: -1 < uint32_t max is true, and static_cast<uint32_t>(-1)
+    // becomes 4294967295.
+    const std::streamoff fileBytes = static_cast<std::streamoff>(istrm.tellg());
+    MKI_CHECK(fileBytes >= 0 &&
+                  fileBytes < static_cast<std::streamoff>(std::numeric_limits<uint32_t>::max()),
+              "file size " << fileBytes << " is invalid or larger than expected ~4GB", return false);
+    fileSize = static_cast<uint32_t>(fileBytes);
 
     // Alloc mem for .so file
     std::unique_ptr<char[]> aicpuKernelSo = std::make_unique<char[]>(fileSize);
