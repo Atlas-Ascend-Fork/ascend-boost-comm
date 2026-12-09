@@ -13,7 +13,9 @@
 #include <securec.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <climits>
+#include <cstdlib>
 #include <cstring>
 
 #include "mki/utils/assert/assert.h"
@@ -30,6 +32,28 @@ constexpr uint32_t MAX_FILE_OPERATE_NUM = 1000;
 constexpr uint32_t PER_OPERATE_LINE_NUM = 8;
 constexpr uint32_t MAX_FILE_LINE_NUM = MAX_FILE_OPERATE_NUM * PER_OPERATE_LINE_NUM;
 constexpr uint64_t MAX_SINGLE_MEMCPY_SIZE = 1073741824;  // copy 1G each loop
+
+namespace
+{
+// 只接受完整的十进制无符号整数，拒绝负号、正号、溢出和尾随字符。
+bool ParseUint64(const std::string &text, uint64_t &value)
+{
+    if (text.empty() || text.front() < '0' || text.front() > '9')
+    {
+        return false;
+    }
+
+    errno = 0;
+    char *end = nullptr;
+    unsigned long long parsed = std::strtoull(text.c_str(), &end, 10);  // 10 进制
+    if (end == text.c_str() || *end != '\0' || errno == ERANGE)
+    {
+        return false;
+    }
+    value = static_cast<uint64_t>(parsed);
+    return true;
+}
+}  // namespace
 
 BinFile::BinFile() {}
 
@@ -203,17 +227,20 @@ Status BinFile::ParseBinFile(std::ifstream &fd, size_t fileSize)
     uint32_t lineNum = 0;
     while (getline(fd, line))
     {
-        MKI_CHECK(lineNum <= MAX_FILE_LINE_NUM, "file lineNum is out of range, lineNum: " << lineNum, break);
+        MKI_CHECK(lineNum <= MAX_FILE_LINE_NUM, "file lineNum is out of range, lineNum: " << lineNum,
+                  return Status::FailStatus(1, "Failed to parse bin file"));
         lineNum++;
 
         std::vector<std::string> fields;
         StrSplit(line, '=', fields);
         const int needFieldNum = 2;
-        MKI_CHECK(fields.size() == needFieldNum, "Invalid binary file line!!!", break);
+        MKI_CHECK(fields.size() == needFieldNum, "Invalid binary file line!!!",
+                  return Status::FailStatus(1, "Failed to parse bin file"));
 
         std::string attrName = fields[0];
         std::string attrValue = fields[1];
-        MKI_CHECK(!attrName.empty() && !attrValue.empty(), "attrName or attrValue is empty!!!", break);
+        MKI_CHECK(!attrName.empty() && !attrValue.empty(), "attrName or attrValue is empty!!!",
+                  return Status::FailStatus(1, "Failed to parse bin file"));
         MKI_LOG(DEBUG) << "attrName:" << attrName << ", attrValue:" << attrValue;
         if (attrName == ATTR_END)
         {
@@ -226,20 +253,26 @@ Status BinFile::ParseBinFile(std::ifstream &fd, size_t fileSize)
         }
         else if (attrName == ATTR_OBJECT_LENGTH)
         {
-            MKI_CHECK(!foundAttrObjectLength, "object length is repeated", break);
+            MKI_CHECK(!foundAttrObjectLength, "object length is repeated",
+                      return Status::FailStatus(1, "Failed to parse bin file"));
             foundAttrObjectLength = true;
-            uint64_t totalBinarySize = std::strtoull(attrValue.c_str(), nullptr, 10);  // 10进制
-            MKI_CHECK(totalBinarySize <= static_cast<uint64_t>(MAX_FILE_SIZE), "totalBinarySize exceeded", break);
+            uint64_t totalBinarySize = 0;
+            MKI_CHECK(ParseUint64(attrValue, totalBinarySize), "invalid object length " << attrValue,
+                      return Status::FailStatus(1, "Failed to parse bin file"));
+            MKI_CHECK(totalBinarySize <= static_cast<uint64_t>(MAX_FILE_SIZE), "totalBinarySize exceeded",
+                      return Status::FailStatus(1, "Failed to parse bin file"));
             MKI_LOG(DEBUG) << "Parsed object length " << totalBinarySize;
             binariesBuffer_.resize(totalBinarySize);
         }
         else if (attrName.at(0) == '$')
         {
-            MKI_CHECK(ParseSystemAttr(attrName, attrValue).Ok(), "failed to parse attr", break);
+            MKI_CHECK(ParseSystemAttr(attrName, attrValue).Ok(), "failed to parse attr",
+                      return Status::FailStatus(1, "Failed to parse bin file"));
         }
         else
         {
-            MKI_CHECK(attrNames_.find(attrName) == attrNames_.end(), "attrName is repeated!!!", break);
+            MKI_CHECK(attrNames_.find(attrName) == attrNames_.end(), "attrName is repeated!!!",
+                      return Status::FailStatus(1, "Failed to parse bin file"));
             attrNames_.insert(attrName);
             attrs_.push_back({attrName, attrValue});
         }
@@ -254,6 +287,10 @@ Status BinFile::ParseBinFile(std::ifstream &fd, size_t fileSize)
               return Status::FailStatus(1, "Failed to parse binary from bin file"));
 
     fd.read(binariesBuffer_.data(), binariesBuffer_.size());
+    const auto readSize = fd.gcount();
+    MKI_CHECK(!fd.fail() && readSize >= 0 && static_cast<size_t>(readSize) == binariesBuffer_.size(),
+              "incomplete read of binary buffer, expect " << binariesBuffer_.size() << ", got " << readSize,
+              return Status::FailStatus(1, "Incomplete read"));
 
     return Status::OkStatus();
 }
