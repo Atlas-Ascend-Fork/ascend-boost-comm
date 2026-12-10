@@ -1,0 +1,39 @@
+# 仓库目录类型声明（供开源合规/版权检查平台精确圈定扫描范围）
+# 说明参见：https://www.openlibing.com/apps/helpCenter?id=246
+project: cann/ascend-boost-comm
+version: "1.0"
+
+directories:
+  # 业务源码：参与版权合规扫描
+  - path: "./src/"
+    type: source
+
+  # 测试代码：不参与扫描（声明目录规则后默认的 test/tests 排除不再生效，需显式声明）
+  - path: "./tests/"
+    type: test
+
+  # .gitcode/scripts 为平台 CI 辅助脚本，非业务源码，豁免版权头检查
+  - path: "./.gitcode/scripts/"
+    type: scripts
+
+  # 构建辅助脚本：不参与扫描
+  - path: "./scripts/"
+    type: scripts
+
+  # 示例代码：不参与扫描
+  - path: "./example/"
+    type: examples
+
+  # 文档：不参与扫描
+  - path: "./docs/"
+    type: docs
+
+  # 三方依赖（googletest/json 等）：不参与扫描
+  - path: "./3rdparty/"
+    type: third_party
+
+  # 构建产物/构建工程：不参与扫描
+  - path: "./build/"
+    type: build
+  - path: "./output/"
+    type: build
