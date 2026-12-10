@@ -206,7 +206,8 @@ class SVector
 
     std::size_t size() const noexcept { return size_; }
 
-    T *insert(const T *pos, const T &value) noexcept((!CHECK_BOUND) && std::is_nothrow_assignable<T, const T &>::value)
+    T *insert(const T *pos, const T &value) noexcept((!CHECK_BOUND) && std::is_nothrow_copy_constructible<T>::value &&
+                                                     std::is_nothrow_assignable<T, const T &>::value)
     {
         if (CHECK_BOUND && size_ == MAX_SIZE)
         {
@@ -217,19 +218,21 @@ class SVector
             throw std::out_of_range("insert out of range");
         }
 
+        T valueCopy = value;
         auto it = end();
         while (it != pos)
         {
             *it = *(it - 1);
             it -= 1;
         }
-        *it = value;
+        *it = valueCopy;
         size_ += 1;
         return it;
     }
 
-    void insert(const std::size_t pos,
-                const T &value) noexcept((!CHECK_BOUND) && std::is_nothrow_assignable<T, const T &>::value)
+    void insert(const std::size_t pos, const T &value) noexcept((!CHECK_BOUND) &&
+                                                                std::is_nothrow_copy_constructible<T>::value &&
+                                                                std::is_nothrow_assignable<T, const T &>::value)
     {
         if (CHECK_BOUND && size_ == MAX_SIZE)
         {
@@ -241,11 +244,12 @@ class SVector
             throw MaxSizeExceeded();
         }
 
+        T valueCopy = value;
         for (auto it = size_; it != pos; it--)
         {
             storage_[it] = storage_[it - 1];
         }
-        storage_[pos] = value;
+        storage_[pos] = valueCopy;
         size_ += 1;
     }
 
