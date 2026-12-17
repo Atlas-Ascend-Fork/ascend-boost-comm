@@ -271,7 +271,7 @@ class SVector
         size_ = size;
     }
 
-    bool operator==(const SVector<T> &other) const
+    bool operator==(const SVector<T, MAX_SIZE> &other) const
     {
         if (size_ != other.size_)
         {
@@ -286,7 +286,7 @@ class SVector
         }
         return true;
     }
-    bool operator!=(const SVector<T> &other) const
+    bool operator!=(const SVector<T, MAX_SIZE> &other) const
     {
         if (size_ != other.size_)
         {
@@ -302,7 +302,7 @@ class SVector
         return false;
     }
 
-    bool operator<(const SVector<T> &other) const
+    bool operator<(const SVector<T, MAX_SIZE> &other) const
     {
         if (size_ != other.size_)
         {
