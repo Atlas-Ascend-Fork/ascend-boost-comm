@@ -458,7 +458,7 @@ The log directory is resolved in the following order of precedence:
 
 Log file names use the format `atb_<pid>_<timestamp>.log`, for example `$HOME/ascend/log/atb/atb_12345_20261113170000.log`.
 
-> **Troubleshooting**: If no logs appear even after you set the log level, verify that the disk holding the log directory has more than 10 GB free (if less than 10 GB is available, file logging is skipped). Also note that if the code emits only logs below the current level (for example, only one `MKI_LOG(INFO)` at the default level), no log file is created at all.
+> **Troubleshooting**: If file logs are missing after you set the log level, check the free space on the filesystem containing the log directory. When opening a log file, the logger skips writing that entry if free space is 10 GiB (10,737,418,240 bytes) or less. Also note that if the code emits only logs below the current level (for example, only one `MKI_LOG(INFO)` at the default level), no log file is created at all.
 
 ### Testing
 To test the operator you have written, create `test_addcustom.py` under the `example/tests/pythontest/optest/` directory:
