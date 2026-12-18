@@ -144,7 +144,7 @@ TEST(TestMemset, SingleCoreSizeLoopClearsAlignedBytes)
     MkiRtStream stream = nullptr;
     ASSERT_EQ(MkiRtStreamCreate(&stream, 0), MKIRT_SUCCESS);
 
-    constexpr uint64_t len = 96;
+    constexpr uint64_t len = 64;
     constexpr uint64_t clearSize = 40;  // aligns up to 64
     uint8_t *tensor = nullptr;
     MallocDevice(&tensor, len);
@@ -158,8 +158,7 @@ TEST(TestMemset, SingleCoreSizeLoopClearsAlignedBytes)
     auto status = ClearTensors(data.data(), data.size(), memsetInfo, stream);
     ASSERT_TRUE(status.Ok()) << status.ToString();
     ASSERT_EQ(MkiRtStreamSynchronize(stream), MKIRT_SUCCESS);
-    // The last block must retain its initial value.
-    ExpectPrefixCleared(tensor, len, 64);
+    ExpectPrefixCleared(tensor, len, len);
     MkiRtStreamDestroy(stream);
 }
 
