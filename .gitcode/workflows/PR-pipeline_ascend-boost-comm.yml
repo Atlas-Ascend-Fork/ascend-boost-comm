@@ -76,7 +76,7 @@ stages:
         permissions:
           repository: read
           id-token: write
-        name: x86_compile
+        name: compile_x86
         uses: .gitcode/workflows/x86_compile_action.yml
         with:
           task_name: 'x86_compile'
@@ -85,7 +85,7 @@ stages:
         permissions:
           repository: read
           id-token: write
-        name: arm_compile
+        name: compile_arm
         uses: .gitcode/workflows/arm_compile_action.yml
         with:
           task_name: 'arm_compile'
