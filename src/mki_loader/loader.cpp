@@ -108,8 +108,9 @@ bool Loader::GetAicpuDeviceKernelSo(uint32_t &fileSize)
 {
     int ret = 0;
     // Parse FileName
-    std::string searchPath = Mki::GetEnv("ATB_HOME_PATH");
-    MKI_CHECK(!searchPath.empty(), "ATB_HOME_PATH not exists!", return false);
+    const char *atbHomePath = Mki::GetEnv("ATB_HOME_PATH");
+    MKI_CHECK(atbHomePath != nullptr && atbHomePath[0] != '\0', "ATB_HOME_PATH not exists!", return false);
+    std::string searchPath(atbHomePath);
     searchPath += "/lib/libasdops_aicpu_kernels.so";
     searchPath = FileSystem::PathCheckAndRegular(searchPath);
     MKI_CHECK(!searchPath.empty(), "aicpu kernel so path is invalid", return false);
