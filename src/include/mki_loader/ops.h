@@ -9,17 +9,20 @@
  */
 #ifndef MKI_LOADER_OPS_H
 #define MKI_LOADER_OPS_H
-#include <vector>
-#include <string>
 #include <memory>
+#include <string>
+#include <vector>
+
 #include "mki/kernel.h"
 #include "mki/operation.h"
 
-namespace Mki {
+namespace Mki
+{
 class OpScheduleBase;
 
-class Ops {
-public:
+class Ops
+{
+   public:
     /**
      * @brief Return the singleton object
      *
@@ -49,15 +52,19 @@ public:
     /**
      * @brief update schedule for dynamic BishengIR bin
      *
+     * @note OpScheduleBase protects opMap_, kernelMap_, and loader_ with std::shared_mutex against concurrent
+     * GetAllOperations/GetOperationByName/GetKernelInstance calls; callers traversing Operation::GetKernelList()
+     * on returned Operation pointers must still serialize with UpdateSchedule().
      */
     void UpdateSchedule();
-private:
+
+   private:
     Ops();
     ~Ops();
 
-private:
+   private:
     std::unique_ptr<Mki::OpScheduleBase> opSchedule_;
 };
-} // namespace Mki
+}  // namespace Mki
 
 #endif

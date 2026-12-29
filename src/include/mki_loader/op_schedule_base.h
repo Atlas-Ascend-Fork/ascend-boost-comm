@@ -9,20 +9,23 @@
  */
 #ifndef MKI_LOADER_OP_SCHEDULE_H
 #define MKI_LOADER_OP_SCHEDULE_H
-#include <vector>
+#include <memory>
 #include <string>
 #include <unordered_map>
-#include <memory>
-#include "mki/run_info.h"
+#include <vector>
+
 #include "mki/operation.h"
+#include "mki/run_info.h"
 #include "mki_loader/creator.h"
 
-namespace Mki {
+namespace Mki
+{
 class Loader;
-class OpScheduleBase {
-public:
-    OpScheduleBase(const OpScheduleBase&) = delete;
-    OpScheduleBase& operator=(const OpScheduleBase&) = delete;
+class OpScheduleBase
+{
+   public:
+    OpScheduleBase(const OpScheduleBase &) = delete;
+    OpScheduleBase &operator=(const OpScheduleBase &) = delete;
     OpScheduleBase();
     virtual ~OpScheduleBase();
     std::vector<Operation *> GetAllOperations() const;
@@ -30,22 +33,26 @@ public:
     Kernel *GetKernelInstance(const std::string &kernelName) const;
     virtual void UpdateLoader();
 
-protected:
+   protected:
     void AddAllOperations(const OperationCreators &opCreators, const KernelCreators &kerCreators,
-        const AicpuKernelCreators &aicpuKerCreators, const BinaryBasicInfoMap &binMap);
+                          const AicpuKernelCreators &aicpuKerCreators, const BinaryBasicInfoMap &binMap);
+    // Serialized with query methods by the schedule lock; callers traversing Operation::GetKernelList() on returned
+    // pointers must still serialize with UpdateLoaderBinary().
     void UpdateLoaderBinary(const OperationCreators &opCreators, const KernelCreators &kerCreators,
-        const AicpuKernelCreators &aicpuKerCreators, const BinaryBasicInfoMap &binMap);
+                            const AicpuKernelCreators &aicpuKerCreators, const BinaryBasicInfoMap &binMap);
 
-private:
+   private:
+    void AddAllOperationsLocked(const OperationCreators &opCreators, const KernelCreators &kerCreators,
+                                const AicpuKernelCreators &aicpuKerCreators, const BinaryBasicInfoMap &binMap);
     void AddOperationByName(Operation *op);
     void AddOperationKernels(const Operation *op);
     void AddKernel(Kernel const *kernel);
 
-private:
+   private:
     std::unique_ptr<Loader> loader_;
     std::unordered_map<std::string, Mki::Operation *> opMap_;
     KernelMap kernelMap_;
 };
-} // namespace Mki
+}  // namespace Mki
 
 #endif
