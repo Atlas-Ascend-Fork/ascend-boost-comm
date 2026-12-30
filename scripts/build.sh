@@ -8,11 +8,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 set -e
-BUILD_DIR=$(dirname $(readlink -f $0))
-CANN_DIR=$(readlink -f $BUILD_DIR/../CANN)
-export SCRIPT_DIR=$(cd $(dirname $0); pwd)
+unset CDPATH
+BUILD_DIR=$(dirname "$(readlink -f "$0")")
+CANN_DIR=$(readlink -f "$BUILD_DIR/../CANN")
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+export SCRIPT_DIR
 CURRENT_DIR=$(pwd)
-cd $SCRIPT_DIR
+cd "$SCRIPT_DIR"
 cd ..
 export CODE_ROOT=$(pwd)
 export CACHE_DIR=$CODE_ROOT/build
@@ -40,7 +42,7 @@ function fn_mkdir_mode()
     local mode="$2"
     local force="${3:-0}"
     if [ ! -d "$dir" ]; then
-        mkdir -p "$dir"
+        mkdir -p -- "$dir"
         force=1
     fi
     if [ "$force" -eq 1 ]; then
@@ -65,7 +67,7 @@ function fn_install_cann_and_kernel()
     umask 022
     fn_mkdir_mode "${cann_install_path}" 755
 
-    cd $CANN_DIR
+    cd "$CANN_DIR"
     chmod +x *.run
 
     TOOLKIT_PKG_LIST=(cann-ge-executor_*.run cann-ge-compiler_*.run cann-npu-runtime_*.run cann-asc-devkit_*.run cann-metadef_*.run cann-opbase_*.run cann-oam-tools_*.run cann-asc-tools_*.run cann-aoe_*.run cann-ncs_*.run cann-graph-autofusion_*.run cann-bisheng-compiler_*.run cann-tbe-tik_*.run cann-dflow-executor_*.run cann-acl-extend_*.run cann-hcomm_*.run Ascend-mindstudio-toolkit_*.run Ascend-BiSheng-toolkit_*.run Ascend-pyACL_*.run Ascend-test-ops*.run cann-hccl_*.run)
@@ -151,8 +153,8 @@ function fn_install_cann_and_kernel()
     set -e
 
     # atb
-    cp -rf ${CODE_ROOT}/../mstx ${ASCEND_HOME_PATH}/tools/
-    cp -rf ${CODE_ROOT}/../mstx/include/mstx ${ASCEND_HOME_PATH}/include/
+    cp -rf "${CODE_ROOT}/../mstx" "${ASCEND_HOME_PATH}/tools/"
+    cp -rf "${CODE_ROOT}/../mstx/include/mstx" "${ASCEND_HOME_PATH}/include/"
 }
 
 function fn_build_googletest()
@@ -162,7 +164,7 @@ function fn_build_googletest()
         return $?
     fi
     [[ ! -d "$THIRD_PARTY_DIR" ]] && fn_mkdir_mode "$THIRD_PARTY_DIR" 755
-    cd $THIRD_PARTY_DIR
+    cd "$THIRD_PARTY_DIR"
     wget --no-check-certificate https://gitcode.com/cann-src-third-party/googletest/releases/download/v1.14.0/googletest-1.14.0.tar.gz \
         -O googletest-1.14.0.tar.gz
     tar -xf googletest-1.14.0.tar.gz
@@ -175,14 +177,14 @@ function fn_build_nlohmann_json()
     if [ -d "$THIRD_PARTY_DIR/nlohmannJson" ]; then
         return $?
     fi
-    cd $CACHE_DIR
+    cd "$CACHE_DIR"
     rm -rf nlohmann
     fn_mkdir_mode "nlohmann" 755
     cd nlohmann
     git clone -b v3.11.3 --depth 1 https://gitcode.com/sound/nlohmann-json.git
     fn_mkdir_mode "$THIRD_PARTY_DIR/nlohmannJson" 755
-    mv nlohmann-json/include $THIRD_PARTY_DIR/nlohmannJson
-    cd $CACHE_DIR
+    mv nlohmann-json/include "$THIRD_PARTY_DIR/nlohmannJson"
+    cd "$CACHE_DIR"
     rm -rf nlohmann
 }
 
@@ -192,14 +194,14 @@ function fn_build_dependency()
     CCEC_COMPILER_DIR=$THIRD_PARTY_DIR/compiler/ccec_compiler
     TIKCPP_DIR=$THIRD_PARTY_DIR/compiler/tikcpp
 
-    [[ -d "$THIRD_PARTY_DIR/compiler" ]] && rm -rf $THIRD_PARTY_DIR/compiler
+    [[ -d "$THIRD_PARTY_DIR/compiler" ]] && rm -rf -- "$THIRD_PARTY_DIR/compiler"
     fn_mkdir_mode "$THIRD_PARTY_DIR/compiler" 755
     if [ -f "$ASCEND_HOME_PATH/compiler/ccec_compiler/bin/ccec" ]; then
-        ln -s $ASCEND_HOME_PATH/compiler/ccec_compiler $CCEC_COMPILER_DIR
-        ln -s $ASCEND_HOME_PATH/compiler/tikcpp $TIKCPP_DIR
+        ln -s "$ASCEND_HOME_PATH/compiler/ccec_compiler" "$CCEC_COMPILER_DIR"
+        ln -s "$ASCEND_HOME_PATH/compiler/tikcpp" "$TIKCPP_DIR"
     else
-        ln -s $ASCEND_HOME_PATH/tools/ccec_compiler $CCEC_COMPILER_DIR
-        ln -s $ASCEND_HOME_PATH/tools/tikcpp $TIKCPP_DIR
+        ln -s "$ASCEND_HOME_PATH/tools/ccec_compiler" "$CCEC_COMPILER_DIR"
+        ln -s "$ASCEND_HOME_PATH/tools/tikcpp" "$TIKCPP_DIR"
     fi
 }
 
@@ -245,7 +247,9 @@ function fn_init_use_cxx11_abi()
 
 function fn_compile_and_install()
 {
-    cmake $1 $2
+    local -a options
+    read -r -a options <<< "$2"
+    cmake "$1" "${options[@]}" "-DCMAKE_INSTALL_PREFIX=$OUTPUT_DIR/mki"
     if [ "$USE_VERBOSE" == "ON" ];then
         VERBOSE=1 make -j
     else
@@ -259,10 +263,10 @@ function fn_config_json_copy()
     CONFIG_JSON_DIR=$CODE_ROOT/configs
     CONFIG_JSON_DEST=$OUTPUT_DIR/mki/configs
     if [ -d "$CONFIG_JSON_DEST" ];then
-        rm -rf $CONFIG_JSON_DEST
+        rm -rf -- "$CONFIG_JSON_DEST"
     fi
     fn_mkdir_mode "$CONFIG_JSON_DEST" 755
-    cp $CONFIG_JSON_DIR/build_config.json $CONFIG_JSON_DEST/build_config.json
+    cp "$CONFIG_JSON_DIR/build_config.json" "$CONFIG_JSON_DEST/build_config.json"
 }
 
 function fn_cmake_configs_copy()
@@ -270,11 +274,11 @@ function fn_cmake_configs_copy()
     CMAKE_CONFIGS_DIR=$CODE_ROOT/cmake
     CMAKE_CONFIGS_OUT_DIR=$OUTPUT_DIR/mki/cmake
     if [ -d "$CMAKE_CONFIGS_OUT_DIR" ];then
-        rm -rf $CMAKE_CONFIGS_OUT_DIR
+        rm -rf -- "$CMAKE_CONFIGS_OUT_DIR"
     fi
     fn_mkdir_mode "$CMAKE_CONFIGS_OUT_DIR" 755
-    for cfg_name in $(ls $CMAKE_CONFIGS_DIR);do
-        cp $CMAKE_CONFIGS_DIR/$cfg_name $CMAKE_CONFIGS_OUT_DIR/$cfg_name
+    for cfg_path in "$CMAKE_CONFIGS_DIR"/*; do
+        cp "$cfg_path" "$CMAKE_CONFIGS_OUT_DIR/"
     done
 }
 
@@ -318,15 +322,14 @@ function fn_build()
 
     # Workspace directories stay owner-writable. Group and other get read/execute only.
     umask 022
-    [ -n "$CACHE_DIR" ] && rm -rf $CACHE_DIR
+    [ -n "$CACHE_DIR" ] && rm -rf -- "$CACHE_DIR"
     fn_mkdir_mode "$CACHE_DIR" 755
     fn_mkdir_mode "$OUTPUT_DIR" 755
     fn_mkdir_mode "$THIRD_PARTY_DIR" 755
 
     fn_build_release_3rdparty
 
-    cd $CACHE_DIR
-    COMPILE_OPTIONS="${COMPILE_OPTIONS} -DCMAKE_INSTALL_PREFIX=$OUTPUT_DIR/mki"
+    cd "$CACHE_DIR"
     if command -v ccache &> /dev/null; then
         COMPILE_OPTIONS="${COMPILE_OPTIONS} -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
     fi
@@ -341,7 +344,7 @@ function fn_build()
 
 function fn_make_tar_package()
 {
-    cd $OUTPUT_DIR
+    cd "$OUTPUT_DIR"
     tar -czf mki.tar.gz mki
     rm -rf mki
 }
@@ -385,7 +388,7 @@ function fn_main()
                 if [ ! -d "$arg2" ];then
                     fn_mkdir_mode "$arg2" 755
                 fi
-                export OUTPUT_DIR=$(cd "$arg2"; pwd)
+                OUTPUT_DIR=$(cd -- "$arg2" && pwd)
             fi
             ;;
         "--use_cxx11_abi=1")
@@ -461,9 +464,9 @@ function fn_main()
             fn_build
             ;;
         "clean")
-            [[ -d "$CACHE_DIR" ]] && rm -rf $CACHE_DIR
-            [[ -d "$OUTPUT_DIR" ]] && rm -rf $OUTPUT_DIR
-            [[ -d "$THIRD_PARTY_DIR" ]] && rm -rf $THIRD_PARTY_DIR
+            [[ -d "$CACHE_DIR" ]] && rm -rf -- "$CACHE_DIR"
+            [[ -d "$OUTPUT_DIR" ]] && rm -rf -- "$OUTPUT_DIR"
+            [[ -d "$THIRD_PARTY_DIR" ]] && rm -rf -- "$THIRD_PARTY_DIR"
             echo "clear all build history."
             ;;
         *)
