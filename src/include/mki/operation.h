@@ -11,18 +11,21 @@
 #define MKI_OPERATION_H
 
 #include <string>
-#include <vector>
 #include <unordered_map>
-#include "mki/launch_param.h"
+#include <vector>
+
 #include "mki/kernel.h"
+#include "mki/launch_param.h"
 #include "mki/utils/any/any.h"
 #include "mki/utils/status/status.h"
 
-namespace Mki {
+namespace Mki
+{
 using KernelList = std::vector<Kernel const *>;
 using KernelMap = std::unordered_map<std::string, Kernel const *>;
-class Operation {
-public:
+class Operation
+{
+   public:
     Operation() = default;
     virtual ~Operation() = default;
     virtual std::string GetName() const = 0;
@@ -35,9 +38,8 @@ public:
     virtual const KernelList &GetKernelList() const = 0;
     virtual Kernel *GetBestKernel(const LaunchParam &launchParam) const = 0;
     virtual Kernel *GetKernelByName(const std::string &kernelName) const = 0;
-    virtual bool DynamicRegisterKernelByName(
-        const LaunchParam &launchParam, const std::string &kernelName = nullptr) = 0;
+    virtual bool DynamicRegisterKernelByName(const LaunchParam &launchParam, const std::string &kernelName = "") = 0;
 };
-} // namespace Mki
+}  // namespace Mki
 
 #endif

@@ -13,14 +13,17 @@
 #include <memory>
 #include <set>
 #include <string>
-#include <vector>
 #include <unordered_map>
+#include <vector>
+
 #include "mki/launch_param.h"
 #include "mki/operation.h"
 
-namespace Mki {
-class OperationBase : public Operation {
-public:
+namespace Mki
+{
+class OperationBase : public Operation
+{
+   public:
     explicit OperationBase(const std::string &opName) noexcept;
     ~OperationBase() override;
     std::string GetName() const override;
@@ -32,18 +35,17 @@ public:
 
     const KernelList &GetKernelList() const override;
     Kernel *GetKernelByName(const std::string &kernelName) const override;
-    bool DynamicRegisterKernelByName(
-        const LaunchParam &launchParam, const std::string &kernelName = nullptr) override;
+    bool DynamicRegisterKernelByName(const LaunchParam &launchParam, const std::string &kernelName = "") override;
     void AddKernel(const std::string &kernelName, Kernel const *kernel);
 
-protected:
+   protected:
     virtual Status InferShapeImpl(const LaunchParam &launchParam, SVector<Tensor> &outTensors) const = 0;
 
-protected:
+   protected:
     std::string opName_;
     KernelList kernelList_;
     KernelMap kernelMap_;
 };
-} // namespace Mki
+}  // namespace Mki
 
 #endif
